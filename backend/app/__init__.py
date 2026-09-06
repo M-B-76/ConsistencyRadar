@@ -1,0 +1,1 @@
+"""Consistency Radar backend application."""
