@@ -27,6 +27,15 @@ class DocumentResponse(BaseModel):
     page_count: int | None = None
 
 
+class ChunkResponse(BaseModel):
+    id: str
+    document_id: str
+    sequence: int
+    content: str
+    start_offset: int
+    end_offset: int
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str

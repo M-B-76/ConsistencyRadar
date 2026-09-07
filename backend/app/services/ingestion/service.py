@@ -7,11 +7,10 @@ from uuid import uuid4
 
 from fastapi import UploadFile
 from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from app.core.database import create_session_factory, initialize_database
-from app.models.entities import Document, Project, Source
-from app.models.schemas import DocumentResponse, ProjectResponse, SourceResponse
+from app.models.entities import Chunk, Document, Project, Source
+from app.models.schemas import ChunkResponse, DocumentResponse, ProjectResponse, SourceResponse
+from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 
 
@@ -60,6 +59,17 @@ class IngestionService:
                     page_count=parsed.page_count,
                 )
             )
+            document = source.documents[0]
+            document.chunks = [
+                Chunk(
+                    id=str(uuid4()),
+                    sequence=chunk.sequence,
+                    content=chunk.content,
+                    start_offset=chunk.start_offset,
+                    end_offset=chunk.end_offset,
+                )
+                for chunk in chunk_text(parsed.content)
+            ]
             session.add(source)
             session.commit()
             return self._source_response(source)
@@ -86,6 +96,22 @@ class IngestionService:
             if not session.get(Project, project_id):
                 raise KeyError(project_id)
             return [self._document_response(document) for document in documents]
+
+    def list_chunks(self, project_id: str, document_id: str) -> list[ChunkResponse]:
+        with self._session_factory() as session:
+            document = session.scalar(
+                select(Document)
+                .join(Document.source)
+                .where(Document.id == document_id, Source.project_id == project_id)
+            )
+            if document is None:
+                raise KeyError(document_id)
+            chunks = session.scalars(
+                select(Chunk)
+                .where(Chunk.document_id == document_id)
+                .order_by(Chunk.sequence)
+            ).all()
+            return [ChunkResponse.model_validate(chunk, from_attributes=True) for chunk in chunks]
 
     @staticmethod
     def _project_response(project: Project) -> ProjectResponse:

@@ -33,6 +33,13 @@ def test_create_project_and_upload_markdown() -> None:
     assert documents.status_code == 200
     assert documents.json()[0]["id"] == body["documents"][0]["id"]
 
+    chunks = client.get(
+        f"/api/projects/{project_id}/documents/{body['documents'][0]['id']}/chunks"
+    )
+    assert chunks.status_code == 200
+    assert chunks.json()[0]["content"] == "# Retention\nData is retained for 30 days."
+    assert chunks.json()[0]["start_offset"] == 0
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]

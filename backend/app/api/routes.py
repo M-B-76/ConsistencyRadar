@@ -4,6 +4,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.models.schemas import (
     DocumentResponse,
+    ChunkResponse,
     ProjectCreate,
     ProjectResponse,
     SourceResponse,
@@ -72,4 +73,19 @@ def list_documents(project_id: str) -> list[DocumentResponse]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/documents/{document_id}/chunks",
+    response_model=list[ChunkResponse],
+    tags=["documents"],
+)
+def list_chunks(project_id: str, document_id: str) -> list[ChunkResponse]:
+    try:
+        return ingestion_service.list_chunks(project_id, document_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or document was not found.",
         )
