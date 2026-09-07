@@ -52,8 +52,9 @@ uvicorn app.main:app --app-dir backend --reload
 
 The initial ingestion slice exposes `GET /health`, `POST /api/projects`, and
 `POST /api/projects/{project_id}/sources` for UTF-8 TXT/Markdown and PDF files.
-Uploaded documents are currently held in memory; database persistence is part
-of the next milestone.
+Projects and parsed documents are persisted in SQLite by default. Set the
+`DATABASE_URL` environment variable to use another SQLAlchemy-supported
+database.
 
 Run the tests with:
 

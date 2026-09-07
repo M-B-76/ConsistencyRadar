@@ -58,3 +58,18 @@ def get_document(project_id: str, document_id: str) -> DocumentResponse:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or document was not found.",
         )
+
+
+@router.get(
+    "/projects/{project_id}/documents",
+    response_model=list[DocumentResponse],
+    tags=["documents"],
+)
+def list_documents(project_id: str) -> list[DocumentResponse]:
+    try:
+        return ingestion_service.list_documents(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )

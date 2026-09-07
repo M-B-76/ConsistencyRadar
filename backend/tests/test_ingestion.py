@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.ingestion.service import IngestionService
 
 
 client = TestClient(app)
@@ -28,6 +29,10 @@ def test_create_project_and_upload_markdown() -> None:
     assert body["documents"][0]["content"] == "# Retention\nData is retained for 30 days."
     assert len(body["documents"][0]["content_hash"]) == 64
 
+    documents = client.get(f"/api/projects/{project_id}/documents")
+    assert documents.status_code == 200
+    assert documents.json()[0]["id"] == body["documents"][0]["id"]
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]
@@ -39,3 +44,27 @@ def test_upload_rejects_unsupported_files() -> None:
 
     assert response.status_code == 400
     assert "Unsupported file type" in response.json()["detail"]
+
+
+def test_documents_persist_across_service_instances(tmp_path) -> None:
+    database_url = f"sqlite:///{tmp_path / 'test.db'}"
+    first_service = IngestionService(database_url)
+    project = first_service.create_project("Persistent project")
+
+    import asyncio
+    from fastapi import UploadFile
+    from io import BytesIO
+    from starlette.datastructures import Headers
+
+    upload = UploadFile(
+        file=BytesIO(b"Retention is 30 days."),
+        filename="policy.txt",
+        headers=Headers({"content-type": "text/plain"}),
+    )
+    source = asyncio.run(first_service.ingest(project.id, upload))
+    document_id = source.documents[0].id
+
+    second_service = IngestionService(database_url)
+    document = second_service.get_document(project.id, document_id)
+
+    assert document.content == "Retention is 30 days."

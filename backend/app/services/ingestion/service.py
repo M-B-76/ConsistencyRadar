@@ -2,69 +2,112 @@
 
 from datetime import datetime, timezone
 from hashlib import sha256
+from pathlib import PurePath
 from uuid import uuid4
 
 from fastapi import UploadFile
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.core.database import create_session_factory, initialize_database
+from app.models.entities import Document, Project, Source
 from app.models.schemas import DocumentResponse, ProjectResponse, SourceResponse
-from app.services.parsing.parser import parse_source
+from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 
 
 class IngestionService:
-    """In-memory store for the first API slice.
+    """Persist projects and parsed documents in a relational database."""
 
-    Persistence will be introduced with the relational data model milestone.
-    Keeping the service boundary separate makes that migration localized.
-    """
-
-    def __init__(self) -> None:
-        self._projects: dict[str, ProjectResponse] = {}
-        self._documents: dict[tuple[str, str], DocumentResponse] = {}
+    def __init__(self, database_url: str | None = None) -> None:
+        self._session_factory = create_session_factory(database_url)
+        initialize_database(self._session_factory)
 
     def create_project(self, name: str) -> ProjectResponse:
-        project = ProjectResponse(
-            id=str(uuid4()),
-            name=name,
-            created_at=datetime.now(timezone.utc),
-        )
-        self._projects[project.id] = project
-        return project
+        project = Project(id=str(uuid4()), name=name, created_at=datetime.now(timezone.utc))
+        with self._session_factory() as session:
+            session.add(project)
+            session.commit()
+            return self._project_response(project)
 
     async def ingest(self, project_id: str, upload: UploadFile) -> SourceResponse:
-        if project_id not in self._projects:
-            raise KeyError(project_id)
-
         filename = upload.filename or ""
         raw_content = await upload.read()
         parsed = parse_source(filename, raw_content)
-        document_id = str(uuid4())
-        source_id = str(uuid4())
-        document = DocumentResponse(
-            id=document_id,
-            filename=filename,
-            source_type=self._source_type(filename),
-            content=parsed.content,
-            content_hash=sha256(raw_content).hexdigest(),
-            created_at=datetime.now(timezone.utc),
-            page_count=parsed.page_count,
-        )
-        self._documents[(project_id, document_id)] = document
-        return SourceResponse(
-            id=source_id,
-            project_id=project_id,
-            filename=filename,
-            source_type=document.source_type,
-            content_hash=document.content_hash,
-            created_at=document.created_at,
-            documents=[document],
-        )
+        source_type = self._source_type(filename)
+        content_hash = sha256(raw_content).hexdigest()
+
+        with self._session_factory() as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise KeyError(project_id)
+
+            source = Source(
+                id=str(uuid4()),
+                project_id=project_id,
+                filename=filename,
+                source_type=source_type,
+                content_hash=content_hash,
+                created_at=datetime.now(timezone.utc),
+            )
+            source.documents.append(
+                Document(
+                    id=str(uuid4()),
+                    filename=filename,
+                    source_type=source_type,
+                    content=parsed.content,
+                    content_hash=content_hash,
+                    created_at=source.created_at,
+                    page_count=parsed.page_count,
+                )
+            )
+            session.add(source)
+            session.commit()
+            return self._source_response(source)
 
     def get_document(self, project_id: str, document_id: str) -> DocumentResponse:
-        return self._documents[(project_id, document_id)]
+        with self._session_factory() as session:
+            document = session.scalar(
+                select(Document)
+                .join(Document.source)
+                .where(Document.id == document_id, Source.project_id == project_id)
+            )
+            if document is None:
+                raise KeyError(document_id)
+            return self._document_response(document)
+
+    def list_documents(self, project_id: str) -> list[DocumentResponse]:
+        with self._session_factory() as session:
+            documents = session.scalars(
+                select(Document)
+                .join(Document.source)
+                .where(Source.project_id == project_id)
+                .order_by(Document.created_at)
+            ).all()
+            if not session.get(Project, project_id):
+                raise KeyError(project_id)
+            return [self._document_response(document) for document in documents]
+
+    @staticmethod
+    def _project_response(project: Project) -> ProjectResponse:
+        return ProjectResponse(id=project.id, name=project.name, created_at=project.created_at)
+
+    @staticmethod
+    def _document_response(document: Document) -> DocumentResponse:
+        return DocumentResponse.model_validate(document, from_attributes=True)
+
+    @classmethod
+    def _source_response(cls, source: Source) -> SourceResponse:
+        return SourceResponse(
+            id=source.id,
+            project_id=source.project_id,
+            filename=source.filename,
+            source_type=source.source_type,
+            content_hash=source.content_hash,
+            created_at=source.created_at,
+            documents=[cls._document_response(document) for document in source.documents],
+        )
 
     @staticmethod
     def _source_type(filename: str) -> str:
-        from pathlib import PurePath
-
         suffix = PurePath(filename).suffix.lower()
-        return {".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".pdf": "pdf"}[suffix]
+        return SUPPORTED_TYPES[suffix]
