@@ -94,3 +94,7 @@ from a local web server:
 ```bash
 python -m http.server 5500 --directory frontend
 ```
+
+Open the dashboard at `http://127.0.0.1:5500`. The API root at
+`http://127.0.0.1:8000/` returns service links; interactive API documentation
+is available at `http://127.0.0.1:8000/docs`.

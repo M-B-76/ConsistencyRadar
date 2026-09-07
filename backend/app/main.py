@@ -19,6 +19,16 @@ app.add_middleware(
 app.include_router(router)
 
 
+@app.get("/", tags=["system"])
+def root() -> dict[str, str]:
+    """Point users to the API health check and interactive documentation."""
+    return {
+        "service": "Consistency Radar API",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health", tags=["system"])
 def health_check() -> dict[str, str]:
     """Report whether the API is available."""

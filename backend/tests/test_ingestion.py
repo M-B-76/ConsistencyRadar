@@ -14,6 +14,13 @@ def test_health_check() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_root_points_to_api_resources() -> None:
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.json()["docs"] == "/docs"
+
+
 def test_cors_allows_local_frontend() -> None:
     response = client.get(
         "/health",

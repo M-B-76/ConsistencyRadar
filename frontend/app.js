@@ -15,6 +15,9 @@ function showMessage(text) {
 }
 
 async function refreshDashboard() {
+  const documents = await request(`/api/projects/${projectId}/documents`);
+  $("sources-list").replaceChildren(...documents.map(renderSource));
+  if (!documents.length) $("sources-list").innerHTML = '<p class="empty">No sources uploaded yet.</p>';
   const summary = await request(`/api/projects/${projectId}/findings/summary`);
   $("total").textContent = summary.total;
   $("high").textContent = summary.by_severity.HIGH || 0;
@@ -23,6 +26,15 @@ async function refreshDashboard() {
   const findings = await request(`/api/projects/${projectId}/findings`);
   $("findings").replaceChildren(...findings.map(renderFinding));
   if (!findings.length) $("findings").innerHTML = '<p class="empty">No findings yet. Upload sources and run analysis.</p>';
+}
+
+function renderSource(sourceDocument) {
+  const item = document.createElement("div");
+  item.className = "source";
+  item.innerHTML = `
+    <span class="source-name">${escapeHtml(sourceDocument.filename)}</span>
+    <span class="source-meta">${escapeHtml(sourceDocument.source_type)} · ${sourceDocument.content.length} characters</span>`;
+  return item;
 }
 
 function renderFinding(finding) {
@@ -35,8 +47,35 @@ function renderFinding(finding) {
     <div class="evidence">
       ${renderClaim("CLAIM A", finding.claim_a)}
       ${renderClaim("CLAIM B", finding.claim_b)}
+    </div>
+    <div class="status-control">
+      <label for="status-${finding.id}">Status</label>
+      <select id="status-${finding.id}">
+        ${renderStatusOptions(finding.status)}
+      </select>
+      <button type="button" data-finding-id="${finding.id}">Save status</button>
     </div>`;
+  article.querySelector("button").addEventListener("click", () => updateFindingStatus(finding.id));
   return article;
+}
+
+function renderStatusOptions(current) {
+  return ["needs_review", "confirmed", "dismissed", "resolved"]
+    .map((status) => `<option value="${status}" ${status === current ? "selected" : ""}>${status.replace("_", " ")}</option>`)
+    .join("");
+}
+
+async function updateFindingStatus(findingId) {
+  const select = $(`status-${findingId}`);
+  try {
+    await request(`/api/projects/${projectId}/findings/${findingId}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({status: select.value}),
+    });
+    showMessage("Finding status updated.");
+    await refreshDashboard();
+  } catch (error) { showMessage(error.message); }
 }
 
 function renderClaim(label, claim) {
@@ -76,6 +115,7 @@ $("upload-form").addEventListener("submit", async (event) => {
   try {
     await request(`/api/projects/${projectId}/sources`, {method: "POST", body: form});
     $("source-file").value = "";
+    await refreshDashboard();
     showMessage(`${file.name} uploaded.`);
   } catch (error) { showMessage(error.message); }
 });

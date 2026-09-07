@@ -23,6 +23,16 @@ button:hover { background: #2ea043; }
 .upload-form { display: flex; align-items: center; gap: 10px; }
 .upload-form input { max-width: 290px; }
 .message { min-height: 20px; color: #8b949e; margin: 18px 0 0; }
+.sources { border-top: 1px solid #30363d; margin-top: 22px; padding-top: 18px; }
+.sources h3 { font-size: 0.95rem; margin: 0 0 12px; }
+.source-list { display: grid; gap: 8px; }
+.source { align-items: center; background: #0d1117; border-radius: 8px; display: flex; justify-content: space-between; padding: 10px 12px; }
+.source-name { font-weight: 600; }
+.source-meta { color: #8b949e; font-size: 0.8rem; }
+.status-control { align-items: center; display: flex; gap: 8px; margin-top: 14px; }
+select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #e6edf3; padding: 7px; }
+.status-control button { background: #30363d; font-size: 0.8rem; padding: 7px 10px; }
+.status-control button:hover { background: #484f58; }
 .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 28px; }
 .metric { padding: 18px; }
 .metric span { color: #8b949e; display: block; font-size: 0.8rem; margin-bottom: 12px; }
@@ -44,4 +54,5 @@ button:hover { background: #2ea043; }
   .form-row button, .upload-form button { width: 100%; }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .evidence { grid-template-columns: 1fr; }
+  .source { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
