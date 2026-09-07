@@ -74,6 +74,10 @@ Findings retain both claims, their evidence offsets, confidence, severity,
 status, and an explanation. Re-running analysis is idempotent for an existing
 claim pair.
 
+Finding statuses can be updated through
+`PATCH /api/projects/{project_id}/findings/{finding_id}` with one of
+`needs_review`, `confirmed`, `dismissed`, or `resolved`.
+
 Run the tests with:
 
 ```bash

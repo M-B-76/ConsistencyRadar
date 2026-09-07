@@ -1,0 +1,18 @@
+[
+  {
+    "id": "retention-conflict",
+    "documents": [
+      "User data is retained for 30 days.",
+      "User data is retained for 90 days."
+    ],
+    "expected_finding": true
+  },
+  {
+    "id": "unrelated-timeouts",
+    "documents": [
+      "Session timeout is 30 minutes.",
+      "Report generation timeout is 30 minutes."
+    ],
+    "expected_finding": false
+  }
+]

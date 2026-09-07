@@ -7,6 +7,7 @@ from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
     FindingResponse,
+    FindingStatusUpdate,
     ProjectCreate,
     ProjectResponse,
     SearchResultResponse,
@@ -136,6 +137,27 @@ def list_findings(project_id: str) -> list[FindingResponse]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.patch(
+    "/projects/{project_id}/findings/{finding_id}",
+    response_model=FindingResponse,
+    tags=["analysis"],
+)
+def update_finding_status(
+    project_id: str,
+    finding_id: str,
+    payload: FindingStatusUpdate,
+) -> FindingResponse:
+    try:
+        return ingestion_service.update_finding_status(
+            project_id, finding_id, payload.status
+        )
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or finding was not found.",
         )
 
 

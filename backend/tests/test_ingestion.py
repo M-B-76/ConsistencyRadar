@@ -79,6 +79,20 @@ def test_analysis_returns_evidence_backed_finding() -> None:
     repeated = client.post(f"/api/projects/{project_id}/analyze")
     assert len(repeated.json()) == 1
 
+    finding_id = finding["id"]
+    updated = client.patch(
+        f"/api/projects/{project_id}/findings/{finding_id}",
+        json={"status": "confirmed"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "confirmed"
+
+    invalid = client.patch(
+        f"/api/projects/{project_id}/findings/{finding_id}",
+        json={"status": "invalid"},
+    )
+    assert invalid.status_code == 422
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]

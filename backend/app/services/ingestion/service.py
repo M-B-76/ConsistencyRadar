@@ -221,6 +221,23 @@ class IngestionService:
             ).all()
             return [self._finding_response(finding) for finding in findings]
 
+    def update_finding_status(
+        self, project_id: str, finding_id: str, status: str
+    ) -> FindingResponse:
+        with self._session_factory() as session:
+            finding = session.scalar(
+                select(Finding).where(
+                    Finding.id == finding_id,
+                    Finding.project_id == project_id,
+                )
+            )
+            if finding is None:
+                raise KeyError(finding_id)
+            finding.status = status
+            session.commit()
+            session.refresh(finding)
+            return self._finding_response(finding)
+
     def search(self, project_id: str, query: str, limit: int = 10) -> list[dict]:
         if not query.strip():
             raise ValueError("query must not be empty.")

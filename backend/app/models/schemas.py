@@ -78,6 +78,10 @@ class FindingResponse(BaseModel):
     claim_b: FindingClaimResponse
 
 
+class FindingStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(confirmed|needs_review|dismissed|resolved)$")
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str
