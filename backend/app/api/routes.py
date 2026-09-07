@@ -1,0 +1,60 @@
+"""HTTP endpoints for projects and source ingestion."""
+
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
+
+from app.models.schemas import (
+    DocumentResponse,
+    ProjectCreate,
+    ProjectResponse,
+    SourceResponse,
+)
+from app.services.ingestion.service import IngestionService
+
+router = APIRouter(prefix="/api")
+ingestion_service = IngestionService()
+
+
+@router.post(
+    "/projects",
+    response_model=ProjectResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["projects"],
+)
+def create_project(payload: ProjectCreate) -> ProjectResponse:
+    return ingestion_service.create_project(payload.name)
+
+
+@router.post(
+    "/projects/{project_id}/sources",
+    response_model=SourceResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["sources"],
+)
+async def upload_source(
+    project_id: str,
+    file: UploadFile = File(...),
+) -> SourceResponse:
+    try:
+        return await ingestion_service.ingest(project_id, file)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/documents/{document_id}",
+    response_model=DocumentResponse,
+    tags=["documents"],
+)
+def get_document(project_id: str, document_id: str) -> DocumentResponse:
+    try:
+        return ingestion_service.get_document(project_id, document_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or document was not found.",
+        )
