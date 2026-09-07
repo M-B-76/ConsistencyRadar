@@ -82,6 +82,12 @@ class FindingStatusUpdate(BaseModel):
     status: str = Field(pattern="^(confirmed|needs_review|dismissed|resolved)$")
 
 
+class FindingSummaryResponse(BaseModel):
+    total: int
+    by_severity: dict[str, int]
+    by_status: dict[str, int]
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str

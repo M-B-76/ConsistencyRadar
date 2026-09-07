@@ -93,6 +93,14 @@ def test_analysis_returns_evidence_backed_finding() -> None:
     )
     assert invalid.status_code == 422
 
+    summary = client.get(f"/api/projects/{project_id}/findings/summary")
+    assert summary.status_code == 200
+    assert summary.json() == {
+        "total": 1,
+        "by_severity": {"HIGH": 1},
+        "by_status": {"confirmed": 1},
+    }
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]

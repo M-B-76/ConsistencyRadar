@@ -8,6 +8,7 @@ from app.models.schemas import (
     ClaimResponse,
     FindingResponse,
     FindingStatusUpdate,
+    FindingSummaryResponse,
     ProjectCreate,
     ProjectResponse,
     SearchResultResponse,
@@ -158,6 +159,21 @@ def update_finding_status(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or finding was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/findings/summary",
+    response_model=FindingSummaryResponse,
+    tags=["analysis"],
+)
+def finding_summary(project_id: str) -> FindingSummaryResponse:
+    try:
+        return ingestion_service.finding_summary(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
         )
 
 

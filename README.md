@@ -78,6 +78,10 @@ Finding statuses can be updated through
 `PATCH /api/projects/{project_id}/findings/{finding_id}` with one of
 `needs_review`, `confirmed`, `dismissed`, or `resolved`.
 
+Dashboard-ready counts are available from
+`GET /api/projects/{project_id}/findings/summary`, grouped by severity and
+status.
+
 Run the tests with:
 
 ```bash

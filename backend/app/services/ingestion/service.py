@@ -14,6 +14,7 @@ from app.models.schemas import (
     ClaimResponse,
     DocumentResponse,
     FindingResponse,
+    FindingSummaryResponse,
     ProjectResponse,
     SourceResponse,
 )
@@ -237,6 +238,24 @@ class IngestionService:
             session.commit()
             session.refresh(finding)
             return self._finding_response(finding)
+
+    def finding_summary(self, project_id: str) -> FindingSummaryResponse:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            findings = session.scalars(
+                select(Finding).where(Finding.project_id == project_id)
+            ).all()
+            by_severity: dict[str, int] = {}
+            by_status: dict[str, int] = {}
+            for finding in findings:
+                by_severity[finding.severity] = by_severity.get(finding.severity, 0) + 1
+                by_status[finding.status] = by_status.get(finding.status, 0) + 1
+            return FindingSummaryResponse(
+                total=len(findings),
+                by_severity=by_severity,
+                by_status=by_status,
+            )
 
     def search(self, project_id: str, query: str, limit: int = 10) -> list[dict]:
         if not query.strip():
