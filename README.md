@@ -69,6 +69,11 @@ for a document with
 extractor is intentionally conservative and is designed to be evaluated
 before adding LLM-assisted semantic extraction.
 
+Run contradiction analysis with `POST /api/projects/{project_id}/analyze`.
+Findings retain both claims, their evidence offsets, confidence, severity,
+status, and an explanation. Re-running analysis is idempotent for an existing
+claim pair.
+
 Run the tests with:
 
 ```bash

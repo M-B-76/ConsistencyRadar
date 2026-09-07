@@ -6,6 +6,7 @@ from app.models.schemas import (
     DocumentResponse,
     ChunkResponse,
     ClaimResponse,
+    FindingResponse,
     ProjectCreate,
     ProjectResponse,
     SearchResultResponse,
@@ -105,6 +106,36 @@ def list_claims(project_id: str, document_id: str) -> list[ClaimResponse]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or document was not found.",
+        )
+
+
+@router.post(
+    "/projects/{project_id}/analyze",
+    response_model=list[FindingResponse],
+    tags=["analysis"],
+)
+def analyze_project(project_id: str) -> list[FindingResponse]:
+    try:
+        return ingestion_service.analyze(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/findings",
+    response_model=list[FindingResponse],
+    tags=["analysis"],
+)
+def list_findings(project_id: str) -> list[FindingResponse]:
+    try:
+        return ingestion_service.list_findings(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
         )
 
 

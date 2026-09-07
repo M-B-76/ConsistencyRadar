@@ -8,15 +8,17 @@ from uuid import uuid4
 from fastapi import UploadFile
 from sqlalchemy import select
 from app.core.database import create_session_factory, initialize_database
-from app.models.entities import Claim, Chunk, Document, Project, Source
+from app.models.entities import Claim, Chunk, Document, Finding, Project, Source
 from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
     DocumentResponse,
+    FindingResponse,
     ProjectResponse,
     SourceResponse,
 )
 from app.services.claims.extractor import extract_claims
+from app.services.analysis.comparator import compare_claims
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 from app.services.embeddings.provider import (
@@ -163,6 +165,62 @@ class IngestionService:
             ).all()
             return [ClaimResponse.model_validate(claim, from_attributes=True) for claim in claims]
 
+    def analyze(self, project_id: str) -> list[FindingResponse]:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            claims = session.scalars(
+                select(Claim)
+                .join(Claim.chunk)
+                .join(Chunk.document)
+                .join(Document.source)
+                .where(Source.project_id == project_id)
+                .order_by(Claim.start_offset)
+            ).all()
+            conflicts = compare_claims(claims)
+            existing = {
+                (finding.claim_a_id, finding.claim_b_id)
+                for finding in session.scalars(
+                    select(Finding).where(Finding.project_id == project_id)
+                ).all()
+            }
+            for conflict in conflicts:
+                pair = (conflict.claim_a.id, conflict.claim_b.id)
+                if pair in existing or pair[::-1] in existing:
+                    continue
+                session.add(
+                    Finding(
+                        id=str(uuid4()),
+                        project_id=project_id,
+                        claim_a_id=conflict.claim_a.id,
+                        claim_b_id=conflict.claim_b.id,
+                        finding_type="contradiction",
+                        severity=conflict.severity,
+                        confidence=conflict.confidence,
+                        explanation=conflict.explanation,
+                        status="needs_review",
+                        created_at=datetime.now(timezone.utc),
+                    )
+                )
+            session.commit()
+            findings = session.scalars(
+                select(Finding)
+                .where(Finding.project_id == project_id)
+                .order_by(Finding.created_at)
+            ).all()
+            return [self._finding_response(finding) for finding in findings]
+
+    def list_findings(self, project_id: str) -> list[FindingResponse]:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            findings = session.scalars(
+                select(Finding)
+                .where(Finding.project_id == project_id)
+                .order_by(Finding.created_at)
+            ).all()
+            return [self._finding_response(finding) for finding in findings]
+
     def search(self, project_id: str, query: str, limit: int = 10) -> list[dict]:
         if not query.strip():
             raise ValueError("query must not be empty.")
@@ -201,6 +259,10 @@ class IngestionService:
     @staticmethod
     def _document_response(document: Document) -> DocumentResponse:
         return DocumentResponse.model_validate(document, from_attributes=True)
+
+    @staticmethod
+    def _finding_response(finding: Finding) -> FindingResponse:
+        return FindingResponse.model_validate(finding, from_attributes=True)
 
     @classmethod
     def _source_response(cls, source: Source) -> SourceResponse:

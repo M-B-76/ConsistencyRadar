@@ -82,3 +82,20 @@ class Claim(Base):
     end_offset: Mapped[int] = mapped_column(Integer, nullable=False)
     confidence: Mapped[float] = mapped_column(nullable=False)
     chunk: Mapped[Chunk] = relationship(back_populates="claims")
+
+
+class Finding(Base):
+    __tablename__ = "findings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
+    claim_a_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    claim_b_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    finding_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    confidence: Mapped[float] = mapped_column(nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_review")
+    created_at: Mapped[datetime] = mapped_column(nullable=False)
+    claim_a: Mapped[Claim] = relationship(foreign_keys=[claim_a_id])
+    claim_b: Mapped[Claim] = relationship(foreign_keys=[claim_b_id])

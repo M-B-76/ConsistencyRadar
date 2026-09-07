@@ -55,6 +55,31 @@ def test_create_project_and_upload_markdown() -> None:
     assert claims.json()[0]["value"] == "30 days"
 
 
+def test_analysis_returns_evidence_backed_finding() -> None:
+    project_id = client.post("/api/projects", json={"name": "Analysis"}).json()["id"]
+    for filename, content in (
+        ("privacy.md", b"User data is retained for 30 days."),
+        ("data-policy.md", b"User data is retained for 90 days."),
+    ):
+        client.post(
+            f"/api/projects/{project_id}/sources",
+            files={"file": (filename, content, "text/markdown")},
+        )
+
+    response = client.post(f"/api/projects/{project_id}/analyze")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    finding = response.json()[0]
+    assert finding["finding_type"] == "contradiction"
+    assert finding["claim_a"]["value"] == "30 days"
+    assert finding["claim_b"]["value"] == "90 days"
+    assert finding["status"] == "needs_review"
+
+    repeated = client.post(f"/api/projects/{project_id}/analyze")
+    assert len(repeated.json()) == 1
+
+
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]
 

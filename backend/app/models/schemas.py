@@ -54,6 +54,30 @@ class ClaimResponse(BaseModel):
     confidence: float
 
 
+class FindingClaimResponse(BaseModel):
+    id: str
+    text: str
+    category: str
+    subject: str
+    predicate: str
+    value: str
+    start_offset: int
+    end_offset: int
+    confidence: float
+
+
+class FindingResponse(BaseModel):
+    id: str
+    finding_type: str
+    severity: str
+    confidence: float
+    explanation: str
+    status: str
+    created_at: datetime
+    claim_a: FindingClaimResponse
+    claim_b: FindingClaimResponse
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str
