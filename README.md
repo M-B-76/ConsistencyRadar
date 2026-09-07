@@ -62,6 +62,12 @@ with a deterministic local embedding provider. Search is available through
 model download during development and is replaceable by a hosted or
 transformer-based provider later.
 
+Azure OpenAI is supported as an opt-in LLM provider through
+`AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT`, and
+optionally `AZURE_OPENAI_API_VERSION`. The current default analysis remains
+deterministic; Azure reasoning will be added only to semantic comparison and
+explanation steps, with retrieved evidence supplied in the prompt.
+
 The ingestion pipeline also extracts deterministic claim candidates from
 structured sentences and preserves their evidence offsets. Retrieve claims
 for a document with
