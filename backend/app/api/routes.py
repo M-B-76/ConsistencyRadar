@@ -1,6 +1,7 @@
 """HTTP endpoints for projects and source ingestion."""
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.responses import Response
 
 from app.models.schemas import (
     DocumentResponse,
@@ -48,6 +49,20 @@ async def upload_source(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/sources/{source_id}/download",
+    tags=["sources"],
+)
+def download_source(project_id: str, source_id: str) -> Response:
+    try:
+        return ingestion_service.download_source(project_id, source_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or source was not found.",
         )
 
 

@@ -88,6 +88,11 @@ Dashboard-ready counts are available from
 `GET /api/projects/{project_id}/findings/summary`, grouped by severity and
 status.
 
+Original uploads are stored locally under `SOURCE_STORAGE_PATH` (default:
+`storage/`) and can be downloaded through the source `download_url`. Findings
+include source and document identifiers plus the same download URL, preserving
+the chain from a comparison back to the original evidence file.
+
 Run the tests with:
 
 ```bash

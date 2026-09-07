@@ -3,7 +3,7 @@
 import os
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -25,7 +25,25 @@ def create_session_factory(url: str | None = None) -> sessionmaker[Session]:
 def initialize_database(session_factory: sessionmaker[Session]) -> None:
     from app.models.entities import Claim, Chunk, Document, Finding, Project, Source  # noqa: F401
 
-    Base.metadata.create_all(session_factory.kw["bind"])
+    engine = session_factory.kw["bind"]
+    Base.metadata.create_all(engine)
+    if engine.dialect.name == "sqlite":
+        _migrate_sqlite_schema(engine)
+
+
+def _migrate_sqlite_schema(engine) -> None:
+    """Add columns introduced after the initial local database schema."""
+    inspector = inspect(engine)
+    source_columns = {column["name"] for column in inspector.get_columns("sources")}
+    additions = {
+        "storage_key": "TEXT NOT NULL DEFAULT ''",
+        "mime_type": "TEXT NOT NULL DEFAULT 'application/octet-stream'",
+        "file_size": "INTEGER NOT NULL DEFAULT 0",
+    }
+    with engine.begin() as connection:
+        for name, definition in additions.items():
+            if name not in source_columns:
+                connection.execute(text(f"ALTER TABLE sources ADD COLUMN {name} {definition}"))
 
 
 def get_session(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:

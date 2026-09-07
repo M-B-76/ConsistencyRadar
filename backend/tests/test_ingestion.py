@@ -42,8 +42,14 @@ def test_create_project_and_upload_markdown() -> None:
     assert response.status_code == 201
     body = response.json()
     assert body["source_type"] == "markdown"
+    assert body["file_size"] == len(b"# Retention\nData is retained for 30 days.")
+    assert body["download_url"].endswith(f"/sources/{body['id']}/download")
     assert body["documents"][0]["content"] == "# Retention\nData is retained for 30 days."
     assert len(body["documents"][0]["content_hash"]) == 64
+
+    download = client.get(body["download_url"])
+    assert download.status_code == 200
+    assert download.content == b"# Retention\nData is retained for 30 days."
 
     documents = client.get(f"/api/projects/{project_id}/documents")
     assert documents.status_code == 200
@@ -90,6 +96,9 @@ def test_analysis_returns_evidence_backed_finding() -> None:
     assert finding["finding_type"] == "contradiction"
     assert finding["claim_a"]["value"] == "30 days"
     assert finding["claim_b"]["value"] == "90 days"
+    assert finding["claim_a"]["download_url"].endswith(
+        f"/sources/{finding['claim_a']['source_id']}/download"
+    )
     assert finding["status"] == "needs_review"
 
     repeated = client.post(f"/api/projects/{project_id}/analyze")

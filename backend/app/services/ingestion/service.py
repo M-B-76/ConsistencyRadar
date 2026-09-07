@@ -20,6 +20,7 @@ from app.models.schemas import (
 )
 from app.services.claims.extractor import extract_claims
 from app.services.analysis.comparator import compare_claims
+from app.services.storage.local import LocalSourceStorage
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 from app.services.embeddings.provider import (
@@ -36,9 +37,11 @@ class IngestionService:
         self,
         database_url: str | None = None,
         embedding_provider: EmbeddingProvider | None = None,
+        storage: LocalSourceStorage | None = None,
     ) -> None:
         self._session_factory = create_session_factory(database_url)
         self._embedding_provider = embedding_provider or LocalHashEmbeddingProvider()
+        self._storage = storage or LocalSourceStorage()
         initialize_database(self._session_factory)
 
     def create_project(self, name: str) -> ProjectResponse:
@@ -66,8 +69,12 @@ class IngestionService:
                 filename=filename,
                 source_type=source_type,
                 content_hash=content_hash,
+                storage_key="",
+                mime_type=upload.content_type or "application/octet-stream",
+                file_size=len(raw_content),
                 created_at=datetime.now(timezone.utc),
             )
+            source.storage_key = self._storage.save(project_id, source.id, raw_content)
             source.documents.append(
                 Document(
                     id=str(uuid4()),
@@ -120,6 +127,26 @@ class IngestionService:
             if document is None:
                 raise KeyError(document_id)
             return self._document_response(document)
+
+    def download_source(self, project_id: str, source_id: str):
+        with self._session_factory() as session:
+            source = session.scalar(
+                select(Source).where(
+                    Source.id == source_id,
+                    Source.project_id == project_id,
+                )
+            )
+            if source is None:
+                raise KeyError(source_id)
+            from fastapi.responses import Response
+
+            return Response(
+                content=self._storage.read(source.storage_key),
+                media_type=source.mime_type,
+                headers={
+                    "Content-Disposition": f'attachment; filename="{source.filename}"',
+                },
+            )
 
     def list_documents(self, project_id: str) -> list[DocumentResponse]:
         with self._session_factory() as session:
@@ -298,7 +325,38 @@ class IngestionService:
 
     @staticmethod
     def _finding_response(finding: Finding) -> FindingResponse:
-        return FindingResponse.model_validate(finding, from_attributes=True)
+        return FindingResponse(
+            id=finding.id,
+            finding_type=finding.finding_type,
+            severity=finding.severity,
+            confidence=finding.confidence,
+            explanation=finding.explanation,
+            status=finding.status,
+            created_at=finding.created_at,
+            claim_a=IngestionService._finding_claim_response(finding.claim_a),
+            claim_b=IngestionService._finding_claim_response(finding.claim_b),
+        )
+
+    @staticmethod
+    def _finding_claim_response(claim: Claim):
+        document = claim.chunk.document
+        source = document.source
+        return {
+            "id": claim.id,
+            "text": claim.text,
+            "category": claim.category,
+            "subject": claim.subject,
+            "predicate": claim.predicate,
+            "value": claim.value,
+            "start_offset": claim.start_offset,
+            "end_offset": claim.end_offset,
+            "confidence": claim.confidence,
+            "source_id": source.id,
+            "document_id": document.id,
+            "filename": source.filename,
+            "source_type": source.source_type,
+            "download_url": f"/api/projects/{source.project_id}/sources/{source.id}/download",
+        }
 
     @classmethod
     def _source_response(cls, source: Source) -> SourceResponse:
@@ -308,6 +366,9 @@ class IngestionService:
             filename=source.filename,
             source_type=source.source_type,
             content_hash=source.content_hash,
+            mime_type=source.mime_type,
+            file_size=source.file_size,
+            download_url=f"/api/projects/{source.project_id}/sources/{source.id}/download",
             created_at=source.created_at,
             documents=[cls._document_response(document) for document in source.documents],
         )

@@ -79,7 +79,7 @@ async function updateFindingStatus(findingId) {
 }
 
 function renderClaim(label, claim) {
-  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}</small><p>${escapeHtml(claim.text)}</p></div>`;
+  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}</small><p>${escapeHtml(claim.text)}</p><a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Open original: ${escapeHtml(claim.filename)}</a></div>`;
 }
 
 function escapeHtml(value) {

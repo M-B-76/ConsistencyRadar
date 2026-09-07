@@ -64,6 +64,11 @@ class FindingClaimResponse(BaseModel):
     start_offset: int
     end_offset: int
     confidence: float
+    source_id: str
+    document_id: str
+    filename: str
+    source_type: str
+    download_url: str
 
 
 class FindingResponse(BaseModel):
@@ -94,5 +99,8 @@ class SourceResponse(BaseModel):
     filename: str
     source_type: str
     content_hash: str
+    mime_type: str
+    file_size: int
+    download_url: str
     created_at: datetime
     documents: list[DocumentResponse]
