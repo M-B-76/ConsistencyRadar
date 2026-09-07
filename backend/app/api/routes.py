@@ -131,9 +131,13 @@ def list_claims(project_id: str, document_id: str) -> list[ClaimResponse]:
     response_model=list[FindingResponse],
     tags=["analysis"],
 )
-def analyze_project(project_id: str) -> list[FindingResponse]:
+def analyze_project(project_id: str, provider: str = "deterministic") -> list[FindingResponse]:
     try:
-        return ingestion_service.analyze(project_id)
+        return ingestion_service.analyze(project_id, provider)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except RuntimeError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error))
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

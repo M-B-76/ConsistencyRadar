@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import PurePath
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import UploadFile
@@ -20,6 +21,8 @@ from app.models.schemas import (
 )
 from app.services.claims.extractor import extract_claims
 from app.services.analysis.comparator import compare_claims
+from app.services.analysis.semantic import compare_with_llm
+from app.services.llm.provider import AzureOpenAIProvider
 from app.services.storage.local import LocalSourceStorage
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
@@ -193,7 +196,9 @@ class IngestionService:
             ).all()
             return [ClaimResponse.model_validate(claim, from_attributes=True) for claim in claims]
 
-    def analyze(self, project_id: str) -> list[FindingResponse]:
+    def analyze(self, project_id: str, provider: str = "deterministic") -> list[FindingResponse]:
+        if provider not in {"deterministic", "azure"}:
+            raise ValueError("provider must be 'deterministic' or 'azure'.")
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
                 raise KeyError(project_id)
@@ -206,6 +211,24 @@ class IngestionService:
                 .order_by(Claim.start_offset)
             ).all()
             conflicts = compare_claims(claims)
+            if provider == "azure":
+                azure_provider = AzureOpenAIProvider()
+                semantic_conflicts = []
+                for conflict in conflicts:
+                    decision = compare_with_llm(
+                        conflict.claim_a, conflict.claim_b, azure_provider
+                    )
+                    if decision.relationship != "unrelated":
+                        semantic_conflicts.append(
+                            SimpleNamespace(
+                                claim_a=conflict.claim_a,
+                                claim_b=conflict.claim_b,
+                                severity=decision.severity,
+                                confidence=decision.confidence,
+                                explanation=decision.explanation,
+                            )
+                        )
+                conflicts = semantic_conflicts
             existing = {
                 (finding.claim_a_id, finding.claim_b_id)
                 for finding in session.scalars(

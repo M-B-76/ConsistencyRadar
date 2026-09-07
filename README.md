@@ -84,6 +84,11 @@ Finding statuses can be updated through
 `PATCH /api/projects/{project_id}/findings/{finding_id}` with one of
 `needs_review`, `confirmed`, `dismissed`, or `resolved`.
 
+Analysis uses deterministic comparison by default. Azure semantic comparison
+is opt-in with `POST /api/projects/{project_id}/analyze?provider=azure`; it
+requires the Azure environment variables listed above and returns `503` when
+the provider is not configured.
+
 Dashboard-ready counts are available from
 `GET /api/projects/{project_id}/findings/summary`, grouped by severity and
 status.
