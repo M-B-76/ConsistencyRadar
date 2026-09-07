@@ -8,8 +8,15 @@ from uuid import uuid4
 from fastapi import UploadFile
 from sqlalchemy import select
 from app.core.database import create_session_factory, initialize_database
-from app.models.entities import Chunk, Document, Project, Source
-from app.models.schemas import ChunkResponse, DocumentResponse, ProjectResponse, SourceResponse
+from app.models.entities import Claim, Chunk, Document, Project, Source
+from app.models.schemas import (
+    ChunkResponse,
+    ClaimResponse,
+    DocumentResponse,
+    ProjectResponse,
+    SourceResponse,
+)
+from app.services.claims.extractor import extract_claims
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 from app.services.embeddings.provider import (
@@ -70,8 +77,9 @@ class IngestionService:
                 )
             )
             document = source.documents[0]
-            document.chunks = [
-                Chunk(
+            document.chunks = []
+            for chunk in chunk_text(parsed.content):
+                chunk_entity = Chunk(
                     id=str(uuid4()),
                     sequence=chunk.sequence,
                     content=chunk.content,
@@ -80,8 +88,21 @@ class IngestionService:
                     embedding=self._embedding_provider.embed(chunk.content),
                     embedding_model=self._embedding_provider.model_name,
                 )
-                for chunk in chunk_text(parsed.content)
-            ]
+                chunk_entity.claims = [
+                    Claim(
+                        id=str(uuid4()),
+                        text=candidate.text,
+                        category=candidate.category,
+                        subject=candidate.subject,
+                        predicate=candidate.predicate,
+                        value=candidate.value,
+                        start_offset=chunk.start_offset + candidate.start_offset,
+                        end_offset=chunk.start_offset + candidate.end_offset,
+                        confidence=candidate.confidence,
+                    )
+                    for candidate in extract_claims(chunk.content)
+                ]
+                document.chunks.append(chunk_entity)
             session.add(source)
             session.commit()
             return self._source_response(source)
@@ -124,6 +145,23 @@ class IngestionService:
                 .order_by(Chunk.sequence)
             ).all()
             return [ChunkResponse.model_validate(chunk, from_attributes=True) for chunk in chunks]
+
+    def list_claims(self, project_id: str, document_id: str) -> list[ClaimResponse]:
+        with self._session_factory() as session:
+            document = session.scalar(
+                select(Document)
+                .join(Document.source)
+                .where(Document.id == document_id, Source.project_id == project_id)
+            )
+            if document is None:
+                raise KeyError(document_id)
+            claims = session.scalars(
+                select(Claim)
+                .join(Claim.chunk)
+                .where(Chunk.document_id == document_id)
+                .order_by(Claim.start_offset)
+            ).all()
+            return [ClaimResponse.model_validate(claim, from_attributes=True) for claim in claims]
 
     def search(self, project_id: str, query: str, limit: int = 10) -> list[dict]:
         if not query.strip():

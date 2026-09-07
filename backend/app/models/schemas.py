@@ -41,6 +41,19 @@ class SearchResultResponse(ChunkResponse):
     filename: str
 
 
+class ClaimResponse(BaseModel):
+    id: str
+    chunk_id: str
+    text: str
+    category: str
+    subject: str
+    predicate: str
+    value: str
+    start_offset: int
+    end_offset: int
+    confidence: float
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str

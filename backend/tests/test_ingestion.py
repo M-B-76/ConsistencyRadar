@@ -48,6 +48,12 @@ def test_create_project_and_upload_markdown() -> None:
     assert search.json()[0]["filename"] == "policy.md"
     assert search.json()[0]["score"] > 0
 
+    claims = client.get(
+        f"/api/projects/{project_id}/documents/{body['documents'][0]['id']}/claims"
+    )
+    assert claims.status_code == 200
+    assert claims.json()[0]["value"] == "30 days"
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]

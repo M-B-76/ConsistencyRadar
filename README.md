@@ -62,6 +62,13 @@ with a deterministic local embedding provider. Search is available through
 model download during development and is replaceable by a hosted or
 transformer-based provider later.
 
+The ingestion pipeline also extracts deterministic claim candidates from
+structured sentences and preserves their evidence offsets. Retrieve claims
+for a document with
+`GET /api/projects/{project_id}/documents/{document_id}/claims`. This first
+extractor is intentionally conservative and is designed to be evaluated
+before adding LLM-assisted semantic extraction.
+
 Run the tests with:
 
 ```bash
