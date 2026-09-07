@@ -56,6 +56,12 @@ Projects and parsed documents are persisted in SQLite by default. Set the
 `DATABASE_URL` environment variable to use another SQLAlchemy-supported
 database.
 
+Each parsed document is split into provenance-preserving chunks and indexed
+with a deterministic local embedding provider. Search is available through
+`GET /api/projects/{project_id}/search?query=...`. The local provider avoids a
+model download during development and is replaceable by a hosted or
+transformer-based provider later.
+
 Run the tests with:
 
 ```bash

@@ -36,6 +36,11 @@ class ChunkResponse(BaseModel):
     end_offset: int
 
 
+class SearchResultResponse(ChunkResponse):
+    score: float
+    filename: str
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str

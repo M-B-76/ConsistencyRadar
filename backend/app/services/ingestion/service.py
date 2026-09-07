@@ -12,13 +12,23 @@ from app.models.entities import Chunk, Document, Project, Source
 from app.models.schemas import ChunkResponse, DocumentResponse, ProjectResponse, SourceResponse
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
+from app.services.embeddings.provider import (
+    EmbeddingProvider,
+    LocalHashEmbeddingProvider,
+    cosine_similarity,
+)
 
 
 class IngestionService:
     """Persist projects and parsed documents in a relational database."""
 
-    def __init__(self, database_url: str | None = None) -> None:
+    def __init__(
+        self,
+        database_url: str | None = None,
+        embedding_provider: EmbeddingProvider | None = None,
+    ) -> None:
         self._session_factory = create_session_factory(database_url)
+        self._embedding_provider = embedding_provider or LocalHashEmbeddingProvider()
         initialize_database(self._session_factory)
 
     def create_project(self, name: str) -> ProjectResponse:
@@ -67,6 +77,8 @@ class IngestionService:
                     content=chunk.content,
                     start_offset=chunk.start_offset,
                     end_offset=chunk.end_offset,
+                    embedding=self._embedding_provider.embed(chunk.content),
+                    embedding_model=self._embedding_provider.model_name,
                 )
                 for chunk in chunk_text(parsed.content)
             ]
@@ -112,6 +124,37 @@ class IngestionService:
                 .order_by(Chunk.sequence)
             ).all()
             return [ChunkResponse.model_validate(chunk, from_attributes=True) for chunk in chunks]
+
+    def search(self, project_id: str, query: str, limit: int = 10) -> list[dict]:
+        if not query.strip():
+            raise ValueError("query must not be empty.")
+        if limit < 1 or limit > 100:
+            raise ValueError("limit must be between 1 and 100.")
+
+        query_embedding = self._embedding_provider.embed(query)
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            chunks = session.scalars(
+                select(Chunk)
+                .join(Chunk.document)
+                .join(Document.source)
+                .where(Source.project_id == project_id)
+            ).all()
+            results = [
+                {
+                    "id": chunk.id,
+                    "document_id": chunk.document_id,
+                    "sequence": chunk.sequence,
+                    "content": chunk.content,
+                    "start_offset": chunk.start_offset,
+                    "end_offset": chunk.end_offset,
+                    "score": cosine_similarity(query_embedding, chunk.embedding or []),
+                    "filename": chunk.document.filename,
+                }
+                for chunk in chunks
+            ]
+            return sorted(results, key=lambda result: result["score"], reverse=True)[:limit]
 
     @staticmethod
     def _project_response(project: Project) -> ProjectResponse:

@@ -40,6 +40,14 @@ def test_create_project_and_upload_markdown() -> None:
     assert chunks.json()[0]["content"] == "# Retention\nData is retained for 30 days."
     assert chunks.json()[0]["start_offset"] == 0
 
+    search = client.get(
+        f"/api/projects/{project_id}/search",
+        params={"query": "retention 30 days"},
+    )
+    assert search.status_code == 200
+    assert search.json()[0]["filename"] == "policy.md"
+    assert search.json()[0]["score"] > 0
+
 
 def test_upload_rejects_unsupported_files() -> None:
     project_id = client.post("/api/projects", json={"name": "Demo"}).json()["id"]

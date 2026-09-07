@@ -7,6 +7,7 @@ from app.models.schemas import (
     ChunkResponse,
     ProjectCreate,
     ProjectResponse,
+    SearchResultResponse,
     SourceResponse,
 )
 from app.services.ingestion.service import IngestionService
@@ -88,4 +89,25 @@ def list_chunks(project_id: str, document_id: str) -> list[ChunkResponse]:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or document was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/search",
+    response_model=list[SearchResultResponse],
+    tags=["search"],
+)
+def search_chunks(
+    project_id: str,
+    query: str,
+    limit: int = 10,
+) -> list[SearchResultResponse]:
+    try:
+        return ingestion_service.search(project_id, query, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
         )
