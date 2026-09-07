@@ -87,3 +87,10 @@ Run the tests with:
 ```bash
 pytest
 ```
+
+To preview the dependency-free dashboard, start the API and serve `frontend/`
+from a local web server:
+
+```bash
+python -m http.server 5500 --directory frontend
+```

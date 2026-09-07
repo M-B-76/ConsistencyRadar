@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Consistency Radar</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">CONSISTENCY RADAR</p>
+        <h1>Evidence-backed consistency review</h1>
+        <p class="subtitle">Upload sources, run analysis, and inspect the evidence behind every finding.</p>
+      </header>
+
+      <section class="panel setup">
+        <form id="project-form">
+          <label for="project-name">Project name</label>
+          <div class="form-row">
+            <input id="project-name" name="name" required maxlength="200" placeholder="Security documentation" />
+            <button type="submit">Create project</button>
+          </div>
+        </form>
+        <p id="project-id" class="muted">No project selected.</p>
+      </section>
+
+      <section class="panel" id="workspace" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SOURCE INGESTION</p>
+            <h2>Add documents</h2>
+          </div>
+          <form id="upload-form" class="upload-form">
+            <input id="source-file" type="file" accept=".txt,.md,.markdown,.pdf" required />
+            <button type="submit">Upload</button>
+          </form>
+        </div>
+        <p id="message" class="message" role="status"></p>
+      </section>
+
+      <section class="metrics" id="metrics" hidden>
+        <article class="metric"><span>Total findings</span><strong id="total">0</strong></article>
+        <article class="metric high"><span>High</span><strong id="high">0</strong></article>
+        <article class="metric review"><span>Needs review</span><strong id="needs-review">0</strong></article>
+        <article class="metric resolved"><span>Resolved</span><strong id="resolved">0</strong></article>
+      </section>
+
+      <section class="panel" id="analysis-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ANALYSIS</p>
+            <h2>Findings</h2>
+          </div>
+          <button id="analyze" type="button">Run analysis</button>
+        </div>
+        <div id="findings" class="findings"></div>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -14,6 +14,15 @@ def test_health_check() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_cors_allows_local_frontend() -> None:
+    response = client.get(
+        "/health",
+        headers={"Origin": "http://localhost:5500"},
+    )
+
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5500"
+
+
 def test_create_project_and_upload_markdown() -> None:
     project_response = client.post("/api/projects", json={"name": "Demo"})
     project_id = project_response.json()["id"]
