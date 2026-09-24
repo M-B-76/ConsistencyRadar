@@ -23,7 +23,15 @@ def create_session_factory(url: str | None = None) -> sessionmaker[Session]:
 
 
 def initialize_database(session_factory: sessionmaker[Session]) -> None:
-    from app.models.entities import Claim, Chunk, Document, Finding, Project, Source  # noqa: F401
+    from app.models.entities import (
+        AnalysisRun,
+        Claim,
+        Chunk,
+        Document,
+        Finding,
+        Project,
+        Source,
+    )  # noqa: F401
 
     engine = session_factory.kw["bind"]
     Base.metadata.create_all(engine)

@@ -10,13 +10,14 @@ from uuid import uuid4
 from fastapi import UploadFile
 from sqlalchemy import select
 from app.core.database import create_session_factory, initialize_database
-from app.models.entities import Claim, Chunk, Document, Finding, Project, Source
+from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Source
 from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
     DocumentResponse,
     FindingResponse,
     FindingSummaryResponse,
+    AnalysisRunResponse,
     ProjectResponse,
     SourceResponse,
 )
@@ -276,6 +277,66 @@ class IngestionService:
             ).all()
             return [self._finding_response(finding) for finding in findings]
 
+    def create_analysis_run(self, project_id: str, provider: str) -> AnalysisRunResponse:
+        if provider not in {"deterministic", "azure", "ollama"}:
+            raise ValueError("provider must be 'deterministic', 'azure', or 'ollama'.")
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            run = AnalysisRun(
+                id=str(uuid4()),
+                project_id=project_id,
+                provider=provider,
+                status="queued",
+                finding_count=0,
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(run)
+            session.commit()
+            return self._analysis_run_response(run)
+
+    def execute_analysis_run(self, run_id: str) -> None:
+        with self._session_factory() as session:
+            run = session.get(AnalysisRun, run_id)
+            if run is None:
+                return
+            run.status = "running"
+            run.started_at = datetime.now(timezone.utc)
+            session.commit()
+            project_id, provider = run.project_id, run.provider
+
+        try:
+            findings = self.analyze(project_id, provider)
+        except Exception as error:
+            with self._session_factory() as session:
+                run = session.get(AnalysisRun, run_id)
+                if run is not None:
+                    run.status = "failed"
+                    run.error = str(error)
+                    run.completed_at = datetime.now(timezone.utc)
+                    session.commit()
+            return
+
+        with self._session_factory() as session:
+            run = session.get(AnalysisRun, run_id)
+            if run is not None:
+                run.status = "completed"
+                run.finding_count = len(findings)
+                run.completed_at = datetime.now(timezone.utc)
+                session.commit()
+
+    def get_analysis_run(self, project_id: str, run_id: str) -> AnalysisRunResponse:
+        with self._session_factory() as session:
+            run = session.scalar(
+                select(AnalysisRun).where(
+                    AnalysisRun.id == run_id,
+                    AnalysisRun.project_id == project_id,
+                )
+            )
+            if run is None:
+                raise KeyError(run_id)
+            return self._analysis_run_response(run)
+
     def list_findings(self, project_id: str) -> list[FindingResponse]:
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
@@ -356,6 +417,10 @@ class IngestionService:
     @staticmethod
     def _project_response(project: Project) -> ProjectResponse:
         return ProjectResponse(id=project.id, name=project.name, created_at=project.created_at)
+
+    @staticmethod
+    def _analysis_run_response(run: AnalysisRun) -> AnalysisRunResponse:
+        return AnalysisRunResponse.model_validate(run, from_attributes=True)
 
     @staticmethod
     def _document_response(document: Document) -> DocumentResponse:

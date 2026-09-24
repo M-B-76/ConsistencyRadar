@@ -93,6 +93,18 @@ class FindingSummaryResponse(BaseModel):
     by_status: dict[str, int]
 
 
+class AnalysisRunResponse(BaseModel):
+    id: str
+    project_id: str
+    provider: str
+    status: str
+    finding_count: int
+    error: str | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
 class SourceResponse(BaseModel):
     id: str
     project_id: str

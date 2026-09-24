@@ -1,6 +1,6 @@
 """HTTP endpoints for projects and source ingestion."""
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 
 from app.models.schemas import (
@@ -10,6 +10,7 @@ from app.models.schemas import (
     FindingResponse,
     FindingStatusUpdate,
     FindingSummaryResponse,
+    AnalysisRunResponse,
     ProjectCreate,
     ProjectResponse,
     SearchResultResponse,
@@ -142,6 +143,45 @@ def analyze_project(project_id: str, provider: str = "deterministic") -> list[Fi
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.post(
+    "/projects/{project_id}/analysis-runs",
+    response_model=AnalysisRunResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["analysis"],
+)
+def start_analysis_run(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    provider: str = "deterministic",
+) -> AnalysisRunResponse:
+    try:
+        run = ingestion_service.create_analysis_run(project_id, provider)
+        background_tasks.add_task(ingestion_service.execute_analysis_run, run.id)
+        return run
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/analysis-runs/{run_id}",
+    response_model=AnalysisRunResponse,
+    tags=["analysis"],
+)
+def get_analysis_run(project_id: str, run_id: str) -> AnalysisRunResponse:
+    try:
+        return ingestion_service.get_analysis_run(project_id, run_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or analysis run was not found.",
         )
 
 

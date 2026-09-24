@@ -125,12 +125,27 @@ $("analyze").addEventListener("click", async () => {
     $("analyze").disabled = true;
     showMessage("Analyzing sources...");
     const provider = $("analysis-provider").value;
-    await request(`/api/projects/${projectId}/analyze?provider=${encodeURIComponent(provider)}`, {method: "POST"});
+    const run = await request(
+      `/api/projects/${projectId}/analysis-runs?provider=${encodeURIComponent(provider)}`,
+      {method: "POST"},
+    );
+    await waitForAnalysis(run.id);
     await refreshDashboard();
     showMessage("Analysis complete.");
   } catch (error) { showMessage(error.message); }
   finally { $("analyze").disabled = false; }
 });
+
+async function waitForAnalysis(runId) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const run = await request(`/api/projects/${projectId}/analysis-runs/${runId}`);
+    if (run.status === "completed") return run;
+    if (run.status === "failed") throw new Error(run.error || "Analysis failed.");
+    showMessage(`Analysis ${run.status}...`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error("Analysis timed out after two minutes.");
+}
 
 window.addEventListener("error", (event) => {
   showMessage(`Frontend error: ${event.message}`);
