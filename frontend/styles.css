@@ -22,6 +22,7 @@ button { border: 0; border-radius: 8px; background: #238636; color: white; paddi
 button:hover { background: #2ea043; }
 .upload-form { display: flex; align-items: center; gap: 10px; }
 .upload-form input { max-width: 290px; }
+.analysis-actions { align-items: center; display: flex; gap: 10px; }
 .message { min-height: 20px; color: #8b949e; margin: 18px 0 0; }
 .sources { border-top: 1px solid #30363d; margin-top: 22px; padding-top: 18px; }
 .sources h3 { font-size: 0.95rem; margin: 0 0 12px; }
@@ -51,7 +52,7 @@ select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; col
 .claim a { color: #58a6ff; display: inline-block; font-size: 0.8rem; margin-top: 10px; }
 .empty { color: #8b949e; padding: 20px 0; }
 @media (max-width: 700px) {
-  .form-row, .section-heading, .upload-form { align-items: stretch; flex-direction: column; }
+  .form-row, .section-heading, .upload-form, .analysis-actions { align-items: stretch; flex-direction: column; }
   .form-row button, .upload-form button { width: 100%; }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .evidence { grid-template-columns: 1fr; }

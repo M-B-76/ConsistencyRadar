@@ -56,7 +56,13 @@
             <p class="eyebrow">ANALYSIS</p>
             <h2>Findings</h2>
           </div>
-          <button id="analyze" type="button">Run analysis</button>
+          <div class="analysis-actions">
+            <select id="analysis-provider" aria-label="Analysis provider">
+              <option value="deterministic">Deterministic</option>
+              <option value="ollama">Qwen via Ollama</option>
+            </select>
+            <button id="analyze" type="button">Run analysis</button>
+          </div>
         </div>
         <div id="findings" class="findings"></div>
       </section>

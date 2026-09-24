@@ -124,7 +124,8 @@ $("analyze").addEventListener("click", async () => {
   try {
     $("analyze").disabled = true;
     showMessage("Analyzing sources...");
-    await request(`/api/projects/${projectId}/analyze`, {method: "POST"});
+    const provider = $("analysis-provider").value;
+    await request(`/api/projects/${projectId}/analyze?provider=${encodeURIComponent(provider)}`, {method: "POST"});
     await refreshDashboard();
     showMessage("Analysis complete.");
   } catch (error) { showMessage(error.message); }

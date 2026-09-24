@@ -108,6 +108,11 @@ is opt-in with `POST /api/projects/{project_id}/analyze?provider=azure`; it
 requires the Azure environment variables listed above and returns `503` when
 the provider is not configured.
 
+Ollama/Qwen semantic comparison is available with
+`POST /api/projects/{project_id}/analyze?provider=ollama`. Configure
+`OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` (default: `qwen2.5:7b`) in the API
+process. The request sends only candidate claims, not full documents.
+
 Dashboard-ready counts are available from
 `GET /api/projects/{project_id}/findings/summary`, grouped by severity and
 status.

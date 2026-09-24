@@ -62,3 +62,35 @@ class AzureOpenAIProvider:
             return str(payload["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as error:
             raise RuntimeError("Azure OpenAI returned an invalid chat response.") from error
+
+
+class OllamaChatProvider:
+    """Call an Ollama chat model hosted on the configured LAN machine."""
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        model_name: str | None = None,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = (
+            base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+        ).rstrip("/")
+        self.model_name = model_name or os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
+        self._client = client or httpx.Client(timeout=120.0)
+
+    def complete(self, messages: list[dict[str, str]]) -> str:
+        try:
+            response = self._client.post(
+                f"{self.base_url}/api/chat",
+                json={"model": self.model_name, "messages": messages, "stream": False},
+            )
+            response.raise_for_status()
+            content = response.json()["message"]["content"]
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+            raise RuntimeError(
+                f"Ollama chat request failed for model '{self.model_name}'."
+            ) from error
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("Ollama returned an empty chat response.")
+        return content

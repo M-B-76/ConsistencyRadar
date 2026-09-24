@@ -1,0 +1,4 @@
+consistency_radar.db
+storage/
+__pycache__/
+*.py[cod]
