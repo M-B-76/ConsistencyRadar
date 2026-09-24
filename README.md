@@ -68,6 +68,25 @@ optionally `AZURE_OPENAI_API_VERSION`. The current default analysis remains
 deterministic; Azure reasoning will be added only to semantic comparison and
 explanation steps, with retrieved evidence supplied in the prompt.
 
+For embeddings, the default is the offline deterministic hash provider.
+For real semantic retrieval, install `nomic-embed-text` on the Ollama machine:
+
+```powershell
+ollama pull nomic-embed-text
+```
+
+Then configure the API machine to use it:
+
+```powershell
+$env:EMBEDDING_PROVIDER="ollama"
+$env:OLLAMA_BASE_URL="http://OTHER-PC-IP:11434"
+$env:OLLAMA_EMBEDDING_MODEL="nomic-embed-text"
+```
+
+Restart the API after setting these variables. Existing chunks created with
+the hash provider need to be re-ingested or re-indexed before semantic search
+uses the new embedding dimension.
+
 The ingestion pipeline also extracts deterministic claim candidates from
 structured sentences and preserves their evidence offsets. Retrieve claims
 for a document with

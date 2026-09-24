@@ -28,8 +28,8 @@ from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
 from app.services.embeddings.provider import (
     EmbeddingProvider,
-    LocalHashEmbeddingProvider,
     cosine_similarity,
+    embedding_provider_from_environment,
 )
 
 
@@ -43,7 +43,7 @@ class IngestionService:
         storage: LocalSourceStorage | None = None,
     ) -> None:
         self._session_factory = create_session_factory(database_url)
-        self._embedding_provider = embedding_provider or LocalHashEmbeddingProvider()
+        self._embedding_provider = embedding_provider or embedding_provider_from_environment()
         self._storage = storage or LocalSourceStorage()
         initialize_database(self._session_factory)
 

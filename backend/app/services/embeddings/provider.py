@@ -1,9 +1,12 @@
 """Embedding provider boundary and a dependency-free local implementation."""
 
 import math
+import os
 import re
 from collections.abc import Sequence
 from hashlib import sha256
+
+import httpx
 
 
 class EmbeddingProvider:
@@ -14,6 +17,45 @@ class EmbeddingProvider:
 
     def embed(self, text: str) -> list[float]:
         raise NotImplementedError
+
+
+class OllamaEmbeddingProvider(EmbeddingProvider):
+    """Generate embeddings through an Ollama server on the local network."""
+
+    model_name = "nomic-embed-text"
+    dimensions = 768
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        model_name: str | None = None,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = (
+            base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+        ).rstrip("/")
+        self.model_name = model_name or os.getenv(
+            "OLLAMA_EMBEDDING_MODEL", "nomic-embed-text"
+        )
+        self._client = client or httpx.Client(timeout=60.0)
+
+    def embed(self, text: str) -> list[float]:
+        if not text.strip():
+            raise ValueError("Cannot embed empty text.")
+        try:
+            response = self._client.post(
+                f"{self.base_url}/api/embeddings",
+                json={"model": self.model_name, "prompt": text},
+            )
+            response.raise_for_status()
+            embedding = response.json()["embedding"]
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+            raise RuntimeError(
+                f"Ollama embedding request failed for model '{self.model_name}'."
+            ) from error
+        if not isinstance(embedding, list) or not embedding:
+            raise RuntimeError("Ollama returned an invalid embedding.")
+        return [float(value) for value in embedding]
 
 
 class LocalHashEmbeddingProvider(EmbeddingProvider):
@@ -41,3 +83,13 @@ def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     if len(left) != len(right):
         raise ValueError("Embedding dimensions must match.")
     return sum(a * b for a, b in zip(left, right, strict=True))
+
+
+def embedding_provider_from_environment() -> EmbeddingProvider:
+    """Select the configured provider; hash embeddings remain the local default."""
+    provider_name = os.getenv("EMBEDDING_PROVIDER", "hash").lower()
+    if provider_name == "ollama":
+        return OllamaEmbeddingProvider()
+    if provider_name == "hash":
+        return LocalHashEmbeddingProvider()
+    raise ValueError("EMBEDDING_PROVIDER must be 'hash' or 'ollama'.")
