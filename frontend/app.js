@@ -131,3 +131,7 @@ $("analyze").addEventListener("click", async () => {
   } catch (error) { showMessage(error.message); }
   finally { $("analyze").disabled = false; }
 });
+
+window.addEventListener("error", (event) => {
+  showMessage(`Frontend error: ${event.message}`);
+});

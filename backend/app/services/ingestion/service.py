@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from hashlib import sha256
+import os
 from pathlib import PurePath
 from types import SimpleNamespace
 from uuid import uuid4
@@ -21,6 +22,7 @@ from app.models.schemas import (
 )
 from app.services.claims.extractor import extract_claims
 from app.services.analysis.comparator import compare_claims
+from app.services.analysis.candidates import retrieve_candidate_pairs
 from app.services.analysis.semantic import compare_with_llm
 from app.services.llm.provider import AzureOpenAIProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -112,6 +114,8 @@ class IngestionService:
                         start_offset=chunk.start_offset + candidate.start_offset,
                         end_offset=chunk.start_offset + candidate.end_offset,
                         confidence=candidate.confidence,
+                        embedding=self._embedding_provider.embed(candidate.text),
+                        embedding_model=self._embedding_provider.model_name,
                     )
                     for candidate in extract_claims(chunk.content)
                 ]
@@ -216,15 +220,24 @@ class IngestionService:
                     AzureOpenAIProvider() if provider == "azure" else OllamaChatProvider()
                 )
                 semantic_conflicts = []
-                for conflict in conflicts:
+                candidate_pairs = retrieve_candidate_pairs(
+                    claims,
+                    threshold=float(os.getenv("CLAIM_SIMILARITY_THRESHOLD", "0.35")),
+                )
+                pairs = {(pair.first.id, pair.second.id) for pair in candidate_pairs}
+                pairs.update((conflict.claim_a.id, conflict.claim_b.id) for conflict in conflicts)
+                claims_by_id = {claim.id: claim for claim in claims}
+                for first_id, second_id in pairs:
+                    first = claims_by_id[first_id]
+                    second = claims_by_id[second_id]
                     decision = compare_with_llm(
-                        conflict.claim_a, conflict.claim_b, llm_provider
+                        first, second, llm_provider
                     )
                     if decision.relationship != "unrelated":
                         semantic_conflicts.append(
                             SimpleNamespace(
-                                claim_a=conflict.claim_a,
-                                claim_b=conflict.claim_b,
+                                claim_a=first,
+                                claim_b=second,
                                 severity=decision.severity,
                                 confidence=decision.confidence,
                                 explanation=decision.explanation,

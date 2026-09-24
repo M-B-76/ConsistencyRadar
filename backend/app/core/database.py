@@ -44,6 +44,13 @@ def _migrate_sqlite_schema(engine) -> None:
         for name, definition in additions.items():
             if name not in source_columns:
                 connection.execute(text(f"ALTER TABLE sources ADD COLUMN {name} {definition}"))
+        claim_columns = {column["name"] for column in inspect(engine).get_columns("claims")}
+        for name, definition in {
+            "embedding": "JSON",
+            "embedding_model": "TEXT",
+        }.items():
+            if name not in claim_columns:
+                connection.execute(text(f"ALTER TABLE claims ADD COLUMN {name} {definition}"))
 
 
 def get_session(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:
