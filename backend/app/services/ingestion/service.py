@@ -101,6 +101,7 @@ class IngestionService:
                     content=chunk.content,
                     start_offset=chunk.start_offset,
                     end_offset=chunk.end_offset,
+                    page_number=parsed.page_at(chunk.start_offset),
                     embedding=self._embedding_provider.embed(chunk.content),
                     embedding_model=self._embedding_provider.model_name,
                 )
@@ -115,6 +116,7 @@ class IngestionService:
                         start_offset=chunk.start_offset + candidate.start_offset,
                         end_offset=chunk.start_offset + candidate.end_offset,
                         confidence=candidate.confidence,
+                        page_number=parsed.page_at(chunk.start_offset + candidate.start_offset),
                         embedding=self._embedding_provider.embed(candidate.text),
                         embedding_model=self._embedding_provider.model_name,
                     )
@@ -407,6 +409,7 @@ class IngestionService:
                     "content": chunk.content,
                     "start_offset": chunk.start_offset,
                     "end_offset": chunk.end_offset,
+                    "page_number": chunk.page_number,
                     "score": cosine_similarity(query_embedding, chunk.embedding or []),
                     "filename": chunk.document.filename,
                 }
@@ -454,6 +457,7 @@ class IngestionService:
             "start_offset": claim.start_offset,
             "end_offset": claim.end_offset,
             "confidence": claim.confidence,
+            "page_number": claim.page_number,
             "source_id": source.id,
             "document_id": document.id,
             "filename": source.filename,

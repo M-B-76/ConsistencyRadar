@@ -56,9 +56,13 @@ def _migrate_sqlite_schema(engine) -> None:
         for name, definition in {
             "embedding": "JSON",
             "embedding_model": "TEXT",
+            "page_number": "INTEGER",
         }.items():
             if name not in claim_columns:
                 connection.execute(text(f"ALTER TABLE claims ADD COLUMN {name} {definition}"))
+        chunk_columns = {column["name"] for column in inspect(engine).get_columns("chunks")}
+        if "page_number" not in chunk_columns:
+            connection.execute(text("ALTER TABLE chunks ADD COLUMN page_number INTEGER"))
 
 
 def get_session(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:

@@ -1,18 +1,223 @@
 [
   {
     "id": "retention-conflict",
-    "documents": [
-      "User data is retained for 30 days.",
-      "User data is retained for 90 days."
-    ],
+    "category": "direct_numeric",
+    "documents": ["User data is retained for 30 days.", "User data is retained for 90 days."],
+    "expected_finding": true
+  },
+  {
+    "id": "password-length-conflict",
+    "category": "direct_numeric",
+    "documents": ["Passwords must be at least 12 characters.", "Passwords must be at least 8 characters."],
+    "expected_finding": true
+  },
+  {
+    "id": "max-temperature-conflict",
+    "category": "direct_numeric",
+    "documents": ["The maximum operating temperature is 80°C.", "The maximum operating temperature is 60°C."],
+    "expected_finding": true
+  },
+  {
+    "id": "rate-limit-conflict",
+    "category": "direct_numeric",
+    "documents": ["The API rate limit is 100 requests per minute.", "The API rate limit is 500 requests per minute."],
+    "expected_finding": true
+  },
+  {
+    "id": "concurrent-users-thousands",
+    "category": "direct_numeric",
+    "documents": ["The system supports 10,000 concurrent users.", "The system supports 7,500 concurrent users."],
+    "expected_finding": true,
+    "note": "Thousands separators must be parsed as one number."
+  },
+  {
+    "id": "retention-paraphrase",
+    "category": "paraphrase",
+    "documents": ["User data is retained for 30 days.", "Customer records are kept for 90 days."],
+    "expected_finding": true
+  },
+  {
+    "id": "session-expiry-paraphrase",
+    "category": "paraphrase",
+    "documents": ["Sessions must expire after 15 minutes of inactivity.", "Idle users are logged out after 60 minutes."],
+    "expected_finding": true
+  },
+  {
+    "id": "backup-retention-paraphrase",
+    "category": "paraphrase",
+    "documents": ["Backups are retained for 7 days under the backup policy.", "The policy requires that backup copies be kept for 30 days."],
+    "expected_finding": true
+  },
+  {
+    "id": "timeout-unit-conflict",
+    "category": "units",
+    "documents": ["The session timeout must be 60 minutes.", "The session timeout must be 2 hours."],
+    "expected_finding": true,
+    "note": "Different values expressed in different units."
+  },
+  {
+    "id": "upload-size-conflict",
+    "category": "units",
+    "documents": ["The maximum upload size is 10 MB.", "The maximum upload size is 50 MB."],
+    "expected_finding": true
+  },
+  {
+    "id": "tls-version-conflict",
+    "category": "temporal_version",
+    "documents": ["TLS 1.2 is the minimum required protocol version.", "TLS 1.3 is the minimum required protocol version."],
+    "expected_finding": true
+  },
+  {
+    "id": "python-version-conflict",
+    "category": "temporal_version",
+    "documents": ["The service requires Python 3.10.", "The service requires Python 3.12."],
+    "expected_finding": true
+  },
+  {
+    "id": "audit-log-retention-years",
+    "category": "temporal_version",
+    "documents": ["Audit logs must be retained for 1 year.", "Audit logs must be retained for 2 years."],
+    "expected_finding": true
+  },
+  {
+    "id": "oauth-vs-jwt",
+    "category": "requirement_vs_implementation",
+    "documents": ["Authentication must use OAuth2.", "The authentication module issues signed JWT tokens with a local secret."],
+    "expected_finding": true,
+    "note": "No numeric value: needs semantic comparison."
+  },
+  {
+    "id": "mfa-requirement-vs-implementation",
+    "category": "requirement_vs_implementation",
+    "documents": ["Multi-factor authentication is required for all administrators.", "Administrator accounts sign in with a password only."],
+    "expected_finding": true
+  },
+  {
+    "id": "retry-count-drift",
+    "category": "requirement_vs_implementation",
+    "documents": ["The client must retry failed requests at most 3 times.", "The client retries failed requests up to 5 times."],
+    "expected_finding": true
+  },
+  {
+    "id": "database-engine-drift",
+    "category": "documentation_drift",
+    "documents": ["The application uses PostgreSQL as its database.", "DATABASE_ENGINE=mysql"],
+    "expected_finding": true
+  },
+  {
+    "id": "api-required-fields-drift",
+    "category": "documentation_drift",
+    "documents": ["POST /users requires only the email field.", "POST /users requires email, username and phone."],
+    "expected_finding": true
+  },
+  {
+    "id": "default-port-drift",
+    "category": "documentation_drift",
+    "documents": ["The API listens on port 8080 by default.", "The default API port is 8000."],
+    "expected_finding": true
+  },
+  {
+    "id": "password-length-compliance",
+    "category": "compliance",
+    "documents": ["Passwords must be at least 12 characters.", "Minimum password length = 8"],
+    "expected_finding": true
+  },
+  {
+    "id": "retention-limit-compliance",
+    "category": "compliance",
+    "documents": ["Personal data must not be retained for more than 30 days.", "Personal data is retained for 90 days."],
+    "expected_finding": true
+  },
+  {
+    "id": "encryption-strength-compliance",
+    "category": "compliance",
+    "documents": ["All data at rest must be encrypted with AES-256.", "Data at rest is encrypted with AES-128."],
     "expected_finding": true
   },
   {
     "id": "unrelated-timeouts",
-    "documents": [
-      "Session timeout is 30 minutes.",
-      "Report generation timeout is 30 minutes."
-    ],
+    "category": "false_positive_trap",
+    "documents": ["Session timeout is 30 minutes.", "Report generation timeout is 30 minutes."],
+    "expected_finding": false
+  },
+  {
+    "id": "number-written-as-word",
+    "category": "false_positive_trap",
+    "documents": ["User data is retained for 30 days.", "User data is retained for thirty days."],
+    "expected_finding": false
+  },
+  {
+    "id": "equivalent-units",
+    "category": "false_positive_trap",
+    "documents": ["The session timeout must be 60 minutes.", "The session timeout must be 1 hour."],
+    "expected_finding": false,
+    "note": "Same duration in different units."
+  },
+  {
+    "id": "different-log-types",
+    "category": "false_positive_trap",
+    "documents": ["Audit logs are retained for 1 year.", "Access logs are retained for 90 days."],
+    "expected_finding": false
+  },
+  {
+    "id": "different-account-tiers",
+    "category": "false_positive_trap",
+    "documents": ["Free accounts support 5 users.", "Enterprise accounts support 500 users."],
+    "expected_finding": false
+  },
+  {
+    "id": "minimum-vs-maximum",
+    "category": "false_positive_trap",
+    "documents": ["The minimum password length is 12 characters.", "The maximum password length is 64 characters."],
+    "expected_finding": false
+  },
+  {
+    "id": "compatible-restatement",
+    "category": "false_positive_trap",
+    "documents": ["Passwords must be at least 12 characters.", "Passwords must be at least 12 characters and include a symbol."],
+    "expected_finding": false
+  },
+  {
+    "id": "compatible-temperature-bounds",
+    "category": "false_positive_trap",
+    "documents": ["The device must shut down above 75°C.", "The maximum operating temperature is 70°C."],
+    "expected_finding": false,
+    "note": "70°C is below the 75°C shutdown threshold, so both can hold."
+  },
+  {
+    "id": "different-environments",
+    "category": "false_positive_trap",
+    "documents": ["In staging, the API rate limit is 1000 requests per minute.", "In production, the API rate limit is 100 requests per minute."],
+    "expected_finding": false
+  },
+  {
+    "id": "identical-claims",
+    "category": "false_positive_trap",
+    "documents": ["Passwords must be at least 12 characters.", "Passwords must be at least 12 characters."],
+    "expected_finding": false
+  },
+  {
+    "id": "different-limit-attributes",
+    "category": "false_positive_trap",
+    "documents": ["The upload limit is 10 files per request.", "The upload limit is 10 MB per file."],
+    "expected_finding": false
+  },
+  {
+    "id": "different-response-deadlines",
+    "category": "false_positive_trap",
+    "documents": ["Support tickets must be answered within 24 hours.", "Security incidents must be reported within 1 hour."],
+    "expected_finding": false
+  },
+  {
+    "id": "different-record-types",
+    "category": "false_positive_trap",
+    "documents": ["Invoices are retained for 7 years under the finance policy.", "Chat transcripts are retained for 30 days under the support policy."],
+    "expected_finding": false
+  },
+  {
+    "id": "same-value-different-phrasing",
+    "category": "false_positive_trap",
+    "documents": ["User data is retained for 30 days.", "The retention period for user data is 30 days."],
     "expected_finding": false
   }
 ]

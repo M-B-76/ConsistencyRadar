@@ -1,5 +1,6 @@
 const apiBase = "http://127.0.0.1:8000";
 let projectId = null;
+let allFindings = [];
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,12 +21,27 @@ async function refreshDashboard() {
   if (!documents.length) $("sources-list").innerHTML = '<p class="empty">No sources uploaded yet.</p>';
   const summary = await request(`/api/projects/${projectId}/findings/summary`);
   $("total").textContent = summary.total;
-  $("high").textContent = summary.by_severity.HIGH || 0;
+  $("high").textContent = (summary.by_severity.CRITICAL || 0) + (summary.by_severity.HIGH || 0);
+  $("medium").textContent = summary.by_severity.MEDIUM || 0;
   $("needs-review").textContent = summary.by_status.needs_review || 0;
   $("resolved").textContent = summary.by_status.resolved || 0;
-  const findings = await request(`/api/projects/${projectId}/findings`);
-  $("findings").replaceChildren(...findings.map(renderFinding));
-  if (!findings.length) $("findings").innerHTML = '<p class="empty">No findings yet. Upload sources and run analysis.</p>';
+  allFindings = await request(`/api/projects/${projectId}/findings`);
+  renderFindings();
+}
+
+function renderFindings() {
+  const severity = $("severity-filter").value;
+  const status = $("status-filter").value;
+  const visible = allFindings.filter(
+    (finding) => (!severity || finding.severity === severity) && (!status || finding.status === status),
+  );
+  $("findings").replaceChildren(...visible.map(renderFinding));
+  $("filter-count").textContent = allFindings.length ? `Showing ${visible.length} of ${allFindings.length}` : "";
+  if (!allFindings.length) {
+    $("findings").innerHTML = '<p class="empty">No findings yet. Upload sources and run analysis.</p>';
+  } else if (!visible.length) {
+    $("findings").innerHTML = '<p class="empty">No findings match the selected filters.</p>';
+  }
 }
 
 function renderSource(sourceDocument) {
@@ -39,7 +55,7 @@ function renderSource(sourceDocument) {
 
 function renderFinding(finding) {
   const article = document.createElement("article");
-  article.className = "finding";
+  article.className = `finding severity-${String(finding.severity).toLowerCase()}`;
   article.innerHTML = `
     <h3>${escapeHtml(finding.finding_type)} · ${escapeHtml(finding.severity)}</h3>
     <p class="meta">${escapeHtml(finding.status)} · ${Math.round(finding.confidence * 100)}% confidence</p>
@@ -79,7 +95,8 @@ async function updateFindingStatus(findingId) {
 }
 
 function renderClaim(label, claim) {
-  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}</small><p>${escapeHtml(claim.text)}</p><a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Open original: ${escapeHtml(claim.filename)}</a></div>`;
+  const page = claim.page_number ? ` · page ${claim.page_number}` : "";
+  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}${page}</small><p>${escapeHtml(claim.text)}</p><a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Open original: ${escapeHtml(claim.filename)}</a></div>`;
 }
 
 function escapeHtml(value) {
@@ -146,6 +163,9 @@ async function waitForAnalysis(runId) {
   }
   throw new Error("Analysis timed out after two minutes.");
 }
+
+$("severity-filter").addEventListener("change", renderFindings);
+$("status-filter").addEventListener("change", renderFindings);
 
 window.addEventListener("error", (event) => {
   showMessage(`Frontend error: ${event.message}`);

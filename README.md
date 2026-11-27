@@ -128,6 +128,18 @@ Run the tests with:
 pytest
 ```
 
+Run the contradiction benchmark (36 labelled cases across direct, paraphrase,
+unit, version, drift, compliance, and false-positive categories):
+
+```bash
+python evaluation/scripts/run_benchmark.py
+python evaluation/scripts/run_benchmark.py --provider ollama --output evaluation/benchmarks/ollama.json
+```
+
+It reports precision, recall, F1, false-positive rate, per-category results,
+claim extraction coverage, and latency. Saved baselines live in
+`evaluation/benchmarks/`.
+
 To preview the dependency-free dashboard, start the API and serve `frontend/`
 from a local web server:
 

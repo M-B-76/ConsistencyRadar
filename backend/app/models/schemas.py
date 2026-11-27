@@ -34,6 +34,7 @@ class ChunkResponse(BaseModel):
     content: str
     start_offset: int
     end_offset: int
+    page_number: int | None = None
 
 
 class SearchResultResponse(ChunkResponse):
@@ -52,6 +53,7 @@ class ClaimResponse(BaseModel):
     start_offset: int
     end_offset: int
     confidence: float
+    page_number: int | None = None
 
 
 class FindingClaimResponse(BaseModel):
@@ -64,6 +66,7 @@ class FindingClaimResponse(BaseModel):
     start_offset: int
     end_offset: int
     confidence: float
+    page_number: int | None = None
     source_id: str
     document_id: str
     filename: str

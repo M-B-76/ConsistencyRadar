@@ -1,6 +1,7 @@
 """Source parsers used by the initial ingestion pipeline."""
 
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import PurePath
 
@@ -15,6 +16,14 @@ SUPPORTED_TYPES = {".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".
 class ParsedDocument:
     content: str
     page_count: int | None = None
+    page_offsets: list[int] = field(default_factory=list)
+    """Start offset of each page in ``content`` (PDF only, 1 entry per page)."""
+
+    def page_at(self, offset: int) -> int | None:
+        """Return the 1-based page containing ``offset``, or None for unpaged sources."""
+        if not self.page_offsets:
+            return None
+        return max(bisect_right(self.page_offsets, offset), 1)
 
 
 def parse_source(filename: str, content: bytes) -> ParsedDocument:
@@ -37,4 +46,9 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
         raise ValueError("The PDF could not be parsed.") from error
 
     pages = [page.extract_text() or "" for page in reader.pages]
-    return ParsedDocument("\n\n".join(pages), len(reader.pages))
+    offsets: list[int] = []
+    position = 0
+    for page_text in pages:
+        offsets.append(position)
+        position += len(page_text) + 2  # account for the "\n\n" page separator
+    return ParsedDocument("\n\n".join(pages), len(reader.pages), offsets)

@@ -23,12 +23,15 @@ def compare_claims(claims: list[Claim]) -> list[ClaimConflict]:
                 continue
             if _normalize_value(first.value) == _normalize_value(second.value):
                 continue
+            severity, confidence_factor = _severity(first.category, second.category)
             conflicts.append(
                 ClaimConflict(
                     claim_a=first,
                     claim_b=second,
-                    severity="HIGH",
-                    confidence=min(first.confidence, second.confidence),
+                    severity=severity,
+                    confidence=round(
+                        min(first.confidence, second.confidence) * confidence_factor, 4
+                    ),
                     explanation=(
                         f"Both claims describe '{first.subject}' and '{first.predicate}', "
                         f"but specify different values: '{first.value}' and '{second.value}'."
@@ -36,6 +39,22 @@ def compare_claims(claims: list[Claim]) -> list[ClaimConflict]:
                 )
             )
     return conflicts
+
+
+# Normative claims state what must be true; a conflict between two of them means
+# the sources cannot both be followed, so it is the most important to review.
+_NORMATIVE_CATEGORIES = {"requirement", "policy"}
+
+
+def _severity(first_category: str, second_category: str) -> tuple[str, float]:
+    """Return (severity, confidence factor) for a conflict between two categories."""
+    if first_category != second_category:
+        # e.g. a requirement vs. a stated technical fact: likely related, but the
+        # mismatch may be intentional, so treat it as a potential inconsistency.
+        return "MEDIUM", 0.85
+    if first_category in _NORMATIVE_CATEGORIES:
+        return "HIGH", 1.0
+    return "MEDIUM", 1.0
 
 
 def _same_subject_and_predicate(first: Claim, second: Claim) -> bool:

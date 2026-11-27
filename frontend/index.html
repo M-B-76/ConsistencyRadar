@@ -46,6 +46,7 @@
       <section class="metrics" id="metrics" hidden>
         <article class="metric"><span>Total findings</span><strong id="total">0</strong></article>
         <article class="metric high"><span>High</span><strong id="high">0</strong></article>
+        <article class="metric medium"><span>Medium</span><strong id="medium">0</strong></article>
         <article class="metric review"><span>Needs review</span><strong id="needs-review">0</strong></article>
         <article class="metric resolved"><span>Resolved</span><strong id="resolved">0</strong></article>
       </section>
@@ -63,6 +64,28 @@
             </select>
             <button id="analyze" type="button">Run analysis</button>
           </div>
+        </div>
+        <div class="filters">
+          <label for="severity-filter">Severity
+            <select id="severity-filter">
+              <option value="">All</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+              <option value="INFO">Info</option>
+            </select>
+          </label>
+          <label for="status-filter">Status
+            <select id="status-filter">
+              <option value="">All</option>
+              <option value="needs_review">Needs review</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="dismissed">Dismissed</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </label>
+          <span id="filter-count" class="muted"></span>
         </div>
         <div id="findings" class="findings"></div>
       </section>
