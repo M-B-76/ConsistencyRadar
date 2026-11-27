@@ -41,14 +41,9 @@ def claims_for_case(case: dict) -> list[list[Claim]]:
                 Claim(
                     id=f"{case['id']}-{doc_index}-{claim_index}",
                     chunk_id=f"chunk-{doc_index}",
-                    text=candidate.text,
-                    category=candidate.category,
-                    subject=candidate.subject,
-                    predicate=candidate.predicate,
-                    value=candidate.value,
+                    **candidate.entity_fields(),
                     start_offset=candidate.start_offset,
                     end_offset=candidate.end_offset,
-                    confidence=candidate.confidence,
                 )
                 for claim_index, candidate in enumerate(extract_claims(text))
             ]

@@ -57,6 +57,12 @@ def _migrate_sqlite_schema(engine) -> None:
             "embedding": "JSON",
             "embedding_model": "TEXT",
             "page_number": "INTEGER",
+            "unit": "TEXT",
+            "normalized_value": "TEXT",
+            "value_kind": "TEXT",
+            "dimension": "TEXT",
+            "bound": "TEXT",
+            "key_terms": "JSON",
         }.items():
             if name not in claim_columns:
                 connection.execute(text(f"ALTER TABLE claims ADD COLUMN {name} {definition}"))

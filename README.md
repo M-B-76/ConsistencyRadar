@@ -94,6 +94,16 @@ for a document with
 extractor is intentionally conservative and is designed to be evaluated
 before adding LLM-assisted semantic extraction.
 
+Each claim keeps its original text and also stores a normalized structure:
+the value kind (`quantity`, `version`, `number`), its dimension (`duration`,
+`data_size`, `temperature`, `count:user`, `version:tls`, ...), the value in a
+base unit (seconds, bytes, °C), the bound (`exact`, `min`, `max`) and stemmed
+key terms. Numbers with thousands separators, spelled-out numbers, and
+`KEY = value` configuration lines are recognised. The deterministic comparator
+only compares claims with matching key terms and compatible dimensions, then
+checks values against their bounds, so "60 minutes" and "1 hour" agree while
+"at most 30 days" and "90 days" conflict.
+
 Run contradiction analysis with `POST /api/projects/{project_id}/analyze`.
 Findings retain both claims, their evidence offsets, confidence, severity,
 status, and an explanation. Re-running analysis is idempotent for an existing
@@ -134,7 +144,12 @@ unit, version, drift, compliance, and false-positive categories):
 ```bash
 python evaluation/scripts/run_benchmark.py
 python evaluation/scripts/run_benchmark.py --provider ollama --output evaluation/benchmarks/ollama.json
+python evaluation/scripts/run_benchmark.py --dataset evaluation/datasets/contradictions_holdout.json
 ```
+
+`contradictions_holdout.json` was written after the deterministic rules were
+designed and must not be used to tune them; it checks that benchmark gains
+generalise.
 
 It reports precision, recall, F1, false-positive rate, per-category results,
 claim extraction coverage, and latency. Saved baselines live in

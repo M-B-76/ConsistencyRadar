@@ -54,6 +54,12 @@ class ClaimResponse(BaseModel):
     end_offset: int
     confidence: float
     page_number: int | None = None
+    unit: str | None = None
+    normalized_value: str | None = None
+    value_kind: str | None = None
+    dimension: str | None = None
+    bound: str | None = None
+    key_terms: list[str] | None = None
 
 
 class FindingClaimResponse(BaseModel):
@@ -67,6 +73,12 @@ class FindingClaimResponse(BaseModel):
     end_offset: int
     confidence: float
     page_number: int | None = None
+    unit: str | None = None
+    normalized_value: str | None = None
+    value_kind: str | None = None
+    dimension: str | None = None
+    bound: str | None = None
+    key_terms: list[str] | None = None
     source_id: str
     document_id: str
     filename: str

@@ -70,29 +70,31 @@ Measure:
 
 ## Priority 2 — Complete the core product capabilities
 
-### 4. Add richer claim structure
+### 4. Add richer claim structure — mostly done
 
-The current claim extraction is intentionally conservative. Extend claims with
-structured fields such as:
+Done: unit, normalized value, value kind, dimension, version identifiers,
+bound (exact/min/max), key terms, category, and extraction confidence are
+stored on each claim.
 
-- Subject.
-- Predicate.
-- Value.
-- Unit.
-- Time range.
-- Version.
-- Claim category.
-- Extraction confidence.
+Remaining:
 
-This will make numerical, temporal, version, and rule-based comparisons more
-reliable.
+- Time ranges and effective dates ("since 2024", "until v3").
+- Numbers separated from their noun by modifiers ("5 failed login attempts").
+- Non-numeric values ("uses PostgreSQL", `DATABASE_ENGINE=mysql`, "OAuth2").
+- Better attribute matching for long prose sentences, where key-term sets are
+  large and rarely match (e.g. a short claim phrase instead of the whole
+  sentence).
 
-### 5. Add claim normalization
+### 5. Add claim normalization — mostly done
 
-- Normalize equivalent terms and common abbreviations.
-- Normalize numbers, units, dates, and versions.
-- Normalize case and formatting without losing the original evidence.
-- Preserve both normalized and original claim text.
+Done: thousands separators, spelled-out numbers, unit conversion to base units
+(durations, data sizes, °F/°C, percentages), version comparison, simple
+stemming and verb synonyms (kept/stored → retain), original text preserved.
+
+Remaining:
+
+- Entity synonyms and abbreviations ("user data" vs "customer records").
+- Dates and date ranges.
 
 ### 6. Add unsupported-claim detection
 

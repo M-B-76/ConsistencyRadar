@@ -1,0 +1,18 @@
+[
+  {"id": "ho-lockout-attempts", "category": "direct_numeric", "documents": ["Accounts are locked after 5 failed login attempts.", "Accounts are locked after 10 failed login attempts."], "expected_finding": true},
+  {"id": "ho-token-lifetime-units", "category": "units", "documents": ["Access tokens expire after 15 minutes.", "Access tokens expire after 1 hour."], "expected_finding": true},
+  {"id": "ho-token-lifetime-equivalent", "category": "false_positive_trap", "documents": ["Access tokens expire after 3600 seconds.", "Access tokens expire after 1 hour."], "expected_finding": false},
+  {"id": "ho-disk-quota", "category": "units", "documents": ["Each workspace has a storage quota of 5 GB.", "Each workspace has a storage quota of 500 MB."], "expected_finding": true},
+  {"id": "ho-node-version", "category": "temporal_version", "documents": ["The frontend build requires Node 18.", "The frontend build requires Node 20."], "expected_finding": true},
+  {"id": "ho-log-retention-max", "category": "compliance", "documents": ["Debug logs must not be kept longer than 14 days.", "Debug logs are retained for 30 days."], "expected_finding": true},
+  {"id": "ho-log-retention-within-limit", "category": "false_positive_trap", "documents": ["Debug logs must not be kept longer than 14 days.", "Debug logs are retained for 7 days."], "expected_finding": false},
+  {"id": "ho-min-replicas", "category": "compliance", "documents": ["Production clusters must run at least 3 replicas.", "The production cluster runs 2 replicas."], "expected_finding": true},
+  {"id": "ho-min-replicas-satisfied", "category": "false_positive_trap", "documents": ["Production clusters must run at least 3 replicas.", "The production cluster runs 5 replicas."], "expected_finding": false},
+  {"id": "ho-temperature-f", "category": "units", "documents": ["The maximum storage temperature is 25°C.", "The maximum storage temperature is 77°F."], "expected_finding": false, "note": "77°F equals 25°C."},
+  {"id": "ho-cpu-threshold", "category": "direct_numeric", "documents": ["Alerts fire when CPU usage exceeds 80%.", "Alerts fire when CPU usage exceeds 90%."], "expected_finding": true},
+  {"id": "ho-different-quotas", "category": "false_positive_trap", "documents": ["Free workspaces have a storage quota of 1 GB.", "Team workspaces have a storage quota of 100 GB."], "expected_finding": false},
+  {"id": "ho-different-token-types", "category": "false_positive_trap", "documents": ["Access tokens expire after 15 minutes.", "Refresh tokens expire after 30 days."], "expected_finding": false},
+  {"id": "ho-paraphrase-lockout", "category": "paraphrase", "documents": ["Users are locked out after 5 wrong passwords.", "Accounts are locked after 10 failed login attempts."], "expected_finding": true},
+  {"id": "ho-unrelated-numbers", "category": "false_positive_trap", "documents": ["The team holds 2 planning meetings per week.", "The service exposes 2 public endpoints."], "expected_finding": false},
+  {"id": "ho-config-vs-doc", "category": "documentation_drift", "documents": ["The worker pool size defaults to 8 workers.", "WORKER_POOL_SIZE=4"], "expected_finding": true}
+]
