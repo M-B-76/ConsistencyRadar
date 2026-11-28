@@ -7,8 +7,9 @@ Usage (from the repository root):
     python evaluation/scripts/run_benchmark.py --output evaluation/benchmarks/baseline.json
 
 The deterministic provider runs offline. The ``ollama`` and ``azure`` providers
-send every cross-document pair of extracted claims to the configured LLM, using
-the same environment variables as the API.
+mirror the API's hybrid analysis: deterministic conflicts count directly, and
+every other cross-document pair of extracted claims is sent to the configured
+LLM, using the same environment variables as the API.
 """
 
 from __future__ import annotations
@@ -63,6 +64,9 @@ def llm_detector(provider_name: str) -> Detector:
     provider = AzureOpenAIProvider() if provider_name == "azure" else OllamaChatProvider()
 
     def detect(claims_by_document: list[list[Claim]]) -> bool:
+        # Mirror the product's hybrid analysis: rules first, the model for the rest.
+        if deterministic_detector(claims_by_document):
+            return True
         for index, first_document in enumerate(claims_by_document):
             for second_document in claims_by_document[index + 1 :]:
                 for first in first_document:

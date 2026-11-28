@@ -7,7 +7,14 @@ const $ = (id) => document.getElementById(id);
 async function request(path, options = {}) {
   const response = await fetch(`${apiBase}${path}`, options);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || "The request failed.");
+  if (!response.ok) {
+    const detail = body.detail;
+    const message = typeof detail === "string" ? detail : detail?.message || "The request failed.";
+    const error = new Error(message);
+    error.status = response.status;
+    error.detail = detail;
+    throw error;
+  }
   return body;
 }
 
@@ -130,10 +137,14 @@ $("upload-form").addEventListener("submit", async (event) => {
   const form = new FormData();
   form.append("file", file);
   try {
-    await request(`/api/projects/${projectId}/sources`, {method: "POST", body: form});
+    const source = await request(`/api/projects/${projectId}/sources`, {method: "POST", body: form});
     $("source-file").value = "";
     await refreshDashboard();
-    showMessage(`${file.name} uploaded.`);
+    const stats = source.ingestion;
+    const seconds = stats ? Object.values(stats.timings).reduce((sum, ms) => sum + ms, 0) / 1000 : 0;
+    showMessage(stats
+      ? `${file.name} uploaded: ${stats.claim_count} claims in ${stats.chunk_count} chunks (${seconds.toFixed(1)} s).`
+      : `${file.name} uploaded.`);
   } catch (error) { showMessage(error.message); }
 });
 
@@ -142,26 +153,74 @@ $("analyze").addEventListener("click", async () => {
     $("analyze").disabled = true;
     showMessage("Analyzing sources...");
     const provider = $("analysis-provider").value;
-    const run = await request(
-      `/api/projects/${projectId}/analysis-runs?provider=${encodeURIComponent(provider)}`,
-      {method: "POST"},
-    );
-    await waitForAnalysis(run.id);
+    let runId;
+    try {
+      const run = await request(
+        `/api/projects/${projectId}/analysis-runs?provider=${encodeURIComponent(provider)}`,
+        {method: "POST"},
+      );
+      runId = run.id;
+    } catch (error) {
+      if (error.status !== 409 || !error.detail?.run_id) throw error;
+      // An analysis is already running for this project: follow it instead.
+      runId = error.detail.run_id;
+      showMessage("An analysis is already running for this project; showing its progress.");
+    }
+    const run = await waitForAnalysis(runId);
     await refreshDashboard();
-    showMessage("Analysis complete.");
+    const warnings = [];
+    if (run.failed_pair_count) warnings.push(`${run.failed_pair_count} pair(s) got an invalid model answer`);
+    if (run.pair_limit_reached) warnings.push("the candidate pair limit was reached (ANALYSIS_MAX_PAIRS)");
+    showMessage(`Analysis complete.${warnings.length ? ` Note: ${warnings.join("; ")}.` : ""}`);
   } catch (error) { showMessage(error.message); }
-  finally { $("analyze").disabled = false; }
+  finally {
+    $("analyze").disabled = false;
+  }
 });
 
+const PHASE_LABELS = {
+  queued: "Queued",
+  loading_claims: "Loading claims",
+  deterministic: "Rule-based comparison",
+  retrieval: "Finding similar claims",
+  semantic: "Comparing with the model",
+  saving_findings: "Saving findings",
+  completed: "Completed",
+};
+
 async function waitForAnalysis(runId) {
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    const run = await request(`/api/projects/${projectId}/analysis-runs/${runId}`);
-    if (run.status === "completed") return run;
-    if (run.status === "failed") throw new Error(run.error || "Analysis failed.");
-    showMessage(`Analysis ${run.status}...`);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+  // The server enforces ANALYSIS_TIMEOUT_SECONDS, so poll until the run ends.
+  $("run-progress").hidden = false;
+  try {
+    for (;;) {
+      const run = await request(`/api/projects/${projectId}/analysis-runs/${runId}`);
+      renderRunProgress(run);
+      if (run.status === "completed") return run;
+      if (run.status === "failed") throw new Error(run.error || "Analysis failed.");
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } finally {
+    setTimeout(() => { $("run-progress").hidden = true; }, 4000);
   }
-  throw new Error("Analysis timed out after two minutes.");
+}
+
+function renderRunProgress(run) {
+  const label = PHASE_LABELS[run.phase] || run.phase || run.status;
+  const counting = run.progress_total > 0;
+  $("run-phase").textContent = counting
+    ? `${label}: ${run.progress_current} / ${run.progress_total}`
+    : label;
+  const bar = $("run-bar");
+  bar.max = counting ? run.progress_total : 1;
+  bar.value = counting ? run.progress_current : (run.status === "completed" ? 1 : 0);
+  const details = [`${run.claim_count} claims`];
+  if (run.candidate_pair_count) details.push(`${run.candidate_pair_count} candidate pairs`);
+  if (run.compared_pair_count) details.push(`${run.compared_pair_count} compared`);
+  if (run.cached_pair_count) details.push(`${run.cached_pair_count} reused`);
+  if (run.failed_pair_count) details.push(`${run.failed_pair_count} invalid answers`);
+  const mean = run.timings?.llm_request_mean;
+  if (mean) details.push(`~${(mean / 1000).toFixed(1)} s per model call`);
+  $("run-details").textContent = details.join(" · ");
 }
 
 $("severity-filter").addEventListener("change", renderFindings);

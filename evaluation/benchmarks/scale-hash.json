@@ -1,0 +1,134 @@
+[
+  {
+    "claims_requested": 100,
+    "documents": 5,
+    "claims_extracted": 100,
+    "ingest_seconds": 0.13,
+    "embed_seconds": 0.01,
+    "deterministic": {
+      "seconds": 0.07,
+      "findings": 7,
+      "candidate_pairs": 0,
+      "pair_limit_reached": false,
+      "phase_ms": {
+        "loading_claims": 22.0,
+        "deterministic": 11.2,
+        "saving_findings": 16.1
+      }
+    },
+    "ollama": {
+      "seconds": 0.15,
+      "findings": 7,
+      "candidate_pairs": 496,
+      "pair_limit_reached": true,
+      "phase_ms": {
+        "loading_claims": 14.4,
+        "deterministic": 12.5,
+        "retrieval": 26.1,
+        "llm_request_mean": 0.0,
+        "llm_request_max": 0.1,
+        "semantic": 40.4,
+        "saving_findings": 29.7
+      }
+    }
+  },
+  {
+    "claims_requested": 500,
+    "documents": 5,
+    "claims_extracted": 500,
+    "ingest_seconds": 0.32,
+    "embed_seconds": 0.04,
+    "deterministic": {
+      "seconds": 0.2,
+      "findings": 106,
+      "candidate_pairs": 0,
+      "pair_limit_reached": false,
+      "phase_ms": {
+        "loading_claims": 67.2,
+        "deterministic": 76.7,
+        "saving_findings": 25.4
+      }
+    },
+    "ollama": {
+      "seconds": 0.3,
+      "findings": 106,
+      "candidate_pairs": 500,
+      "pair_limit_reached": true,
+      "phase_ms": {
+        "loading_claims": 56.8,
+        "deterministic": 65.3,
+        "retrieval": 73.5,
+        "llm_request_mean": 0.0,
+        "llm_request_max": 0.1,
+        "semantic": 49.7,
+        "saving_findings": 32.2
+      }
+    }
+  },
+  {
+    "claims_requested": 1500,
+    "documents": 5,
+    "claims_extracted": 1500,
+    "ingest_seconds": 0.57,
+    "embed_seconds": 0.1,
+    "deterministic": {
+      "seconds": 0.64,
+      "findings": 764,
+      "candidate_pairs": 0,
+      "pair_limit_reached": false,
+      "phase_ms": {
+        "loading_claims": 118.9,
+        "deterministic": 414.1,
+        "saving_findings": 68.1
+      }
+    },
+    "ollama": {
+      "seconds": 1.16,
+      "findings": 764,
+      "candidate_pairs": 500,
+      "pair_limit_reached": true,
+      "phase_ms": {
+        "loading_claims": 131.8,
+        "deterministic": 553.0,
+        "retrieval": 361.4,
+        "llm_request_mean": 0.0,
+        "llm_request_max": 0.1,
+        "semantic": 43.4,
+        "saving_findings": 38.2
+      }
+    }
+  },
+  {
+    "claims_requested": 3000,
+    "documents": 5,
+    "claims_extracted": 3000,
+    "ingest_seconds": 0.99,
+    "embed_seconds": 0.21,
+    "deterministic": {
+      "seconds": 3.29,
+      "findings": 3734,
+      "candidate_pairs": 0,
+      "pair_limit_reached": false,
+      "phase_ms": {
+        "loading_claims": 300.1,
+        "deterministic": 2347.7,
+        "saving_findings": 583.2
+      }
+    },
+    "ollama": {
+      "seconds": 5.13,
+      "findings": 3734,
+      "candidate_pairs": 500,
+      "pair_limit_reached": true,
+      "phase_ms": {
+        "loading_claims": 466.8,
+        "deterministic": 3211.6,
+        "retrieval": 1103.2,
+        "llm_request_mean": 0.0,
+        "llm_request_max": 0.3,
+        "semantic": 70.4,
+        "saving_findings": 205.7
+      }
+    }
+  }
+]

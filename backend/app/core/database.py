@@ -29,6 +29,7 @@ def initialize_database(session_factory: sessionmaker[Session]) -> None:
         Chunk,
         Document,
         Finding,
+        PairComparison,
         Project,
         Source,
     )  # noqa: F401
@@ -66,6 +67,22 @@ def _migrate_sqlite_schema(engine) -> None:
         }.items():
             if name not in claim_columns:
                 connection.execute(text(f"ALTER TABLE claims ADD COLUMN {name} {definition}"))
+        run_columns = {column["name"] for column in inspect(engine).get_columns("analysis_runs")}
+        for name, definition in {
+            "updated_at": "DATETIME",
+            "phase": "TEXT",
+            "progress_current": "INTEGER NOT NULL DEFAULT 0",
+            "progress_total": "INTEGER NOT NULL DEFAULT 0",
+            "claim_count": "INTEGER NOT NULL DEFAULT 0",
+            "candidate_pair_count": "INTEGER NOT NULL DEFAULT 0",
+            "compared_pair_count": "INTEGER NOT NULL DEFAULT 0",
+            "cached_pair_count": "INTEGER NOT NULL DEFAULT 0",
+            "failed_pair_count": "INTEGER NOT NULL DEFAULT 0",
+            "pair_limit_reached": "BOOLEAN NOT NULL DEFAULT 0",
+            "timings": "JSON",
+        }.items():
+            if name not in run_columns:
+                connection.execute(text(f"ALTER TABLE analysis_runs ADD COLUMN {name} {definition}"))
         chunk_columns = {column["name"] for column in inspect(engine).get_columns("chunks")}
         if "page_number" not in chunk_columns:
             connection.execute(text("ALTER TABLE chunks ADD COLUMN page_number INTEGER"))

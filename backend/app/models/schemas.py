@@ -118,6 +118,23 @@ class AnalysisRunResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
+    updated_at: datetime | None = None
+    phase: str | None = None
+    progress_current: int = 0
+    progress_total: int = 0
+    claim_count: int = 0
+    candidate_pair_count: int = 0
+    compared_pair_count: int = 0
+    cached_pair_count: int = 0
+    failed_pair_count: int = 0
+    pair_limit_reached: bool = False
+    timings: dict[str, float] | None = None
+
+
+class IngestionStats(BaseModel):
+    chunk_count: int
+    claim_count: int
+    timings: dict[str, float]
 
 
 class SourceResponse(BaseModel):
@@ -131,3 +148,4 @@ class SourceResponse(BaseModel):
     download_url: str
     created_at: datetime
     documents: list[DocumentResponse]
+    ingestion: IngestionStats | None = None

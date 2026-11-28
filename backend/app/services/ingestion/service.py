@@ -1,10 +1,9 @@
 """Project and source ingestion service."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-import os
 from pathlib import PurePath
-from types import SimpleNamespace
+import time
 from uuid import uuid4
 
 from fastapi import UploadFile
@@ -18,14 +17,13 @@ from app.models.schemas import (
     FindingResponse,
     FindingSummaryResponse,
     AnalysisRunResponse,
+    IngestionStats,
     ProjectResponse,
     SourceResponse,
 )
 from app.services.claims.extractor import extract_claims
-from app.services.analysis.comparator import compare_claims
-from app.services.analysis.candidates import retrieve_candidate_pairs
-from app.services.analysis.semantic import compare_with_llm
-from app.services.llm.provider import AzureOpenAIProvider, OllamaChatProvider
+from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
+from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
 from app.services.parsing.chunker import chunk_text
 from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
@@ -34,6 +32,20 @@ from app.services.embeddings.provider import (
     cosine_similarity,
     embedding_provider_from_environment,
 )
+
+ACTIVE_RUN_STATUSES = ("queued", "running")
+
+
+class ActiveRunError(Exception):
+    """An analysis run is already queued or running for the project."""
+
+    def __init__(self, run: AnalysisRunResponse) -> None:
+        super().__init__(f"Analysis run {run.id} is already {run.status} for this project.")
+        self.run = run
+
+
+def default_llm_factory(provider: str) -> LLMProvider:
+    return AzureOpenAIProvider() if provider == "azure" else OllamaChatProvider()
 
 
 class IngestionService:
@@ -44,11 +56,17 @@ class IngestionService:
         database_url: str | None = None,
         embedding_provider: EmbeddingProvider | None = None,
         storage: LocalSourceStorage | None = None,
+        llm_factory=None,
     ) -> None:
         self._session_factory = create_session_factory(database_url)
+        self._llm_factory = llm_factory or default_llm_factory
         self._embedding_provider = embedding_provider or embedding_provider_from_environment()
         self._storage = storage or LocalSourceStorage()
         initialize_database(self._session_factory)
+
+    def dispose(self) -> None:
+        """Close pooled database connections (lets tests delete their database)."""
+        self._session_factory.kw["bind"].dispose()
 
     def create_project(self, name: str) -> ProjectResponse:
         project = Project(id=str(uuid4()), name=name, created_at=datetime.now(timezone.utc))
@@ -58,12 +76,33 @@ class IngestionService:
             return self._project_response(project)
 
     async def ingest(self, project_id: str, upload: UploadFile) -> SourceResponse:
+        timings: dict[str, float] = {}
+        started = time.perf_counter()
         filename = upload.filename or ""
         raw_content = await upload.read()
         parsed = parse_source(filename, raw_content)
         source_type = self._source_type(filename)
         content_hash = sha256(raw_content).hexdigest()
+        timings["parse"] = _elapsed_ms(started)
 
+        started = time.perf_counter()
+        chunks = chunk_text(parsed.content)
+        # Extract from the whole document, not per chunk: chunks overlap, so
+        # per-chunk extraction stored overlapping sentences twice and could keep
+        # sentences cut off at a chunk boundary.
+        candidates_by_chunk = _assign_to_chunks(extract_claims(parsed.content), chunks)
+        timings["chunk_and_extract"] = _elapsed_ms(started)
+
+        started = time.perf_counter()
+        texts = [chunk.content for chunk in chunks] + [
+            candidate.text for candidates in candidates_by_chunk for candidate in candidates
+        ]
+        vectors = iter(self._embedding_provider.embed_many(texts) if texts else [])
+        chunk_vectors = [next(vectors) for _ in chunks]
+        timings["embed"] = _elapsed_ms(started)
+        model_name = self._embedding_provider.model_name
+
+        started = time.perf_counter()
         with self._session_factory() as session:
             project = session.get(Project, project_id)
             if project is None:
@@ -81,20 +120,19 @@ class IngestionService:
                 created_at=datetime.now(timezone.utc),
             )
             source.storage_key = self._storage.save(project_id, source.id, raw_content)
-            source.documents.append(
-                Document(
-                    id=str(uuid4()),
-                    filename=filename,
-                    source_type=source_type,
-                    content=parsed.content,
-                    content_hash=content_hash,
-                    created_at=source.created_at,
-                    page_count=parsed.page_count,
-                )
+            document = Document(
+                id=str(uuid4()),
+                filename=filename,
+                source_type=source_type,
+                content=parsed.content,
+                content_hash=content_hash,
+                created_at=source.created_at,
+                page_count=parsed.page_count,
             )
-            document = source.documents[0]
+            source.documents.append(document)
             document.chunks = []
-            for chunk in chunk_text(parsed.content):
+            claim_count = 0
+            for chunk, chunk_vector, candidates in zip(chunks, chunk_vectors, candidates_by_chunk):
                 chunk_entity = Chunk(
                     id=str(uuid4()),
                     sequence=chunk.sequence,
@@ -102,25 +140,31 @@ class IngestionService:
                     start_offset=chunk.start_offset,
                     end_offset=chunk.end_offset,
                     page_number=parsed.page_at(chunk.start_offset),
-                    embedding=self._embedding_provider.embed(chunk.content),
-                    embedding_model=self._embedding_provider.model_name,
+                    embedding=chunk_vector,
+                    embedding_model=model_name,
                 )
                 chunk_entity.claims = [
                     Claim(
                         id=str(uuid4()),
                         **candidate.entity_fields(),
-                        start_offset=chunk.start_offset + candidate.start_offset,
-                        end_offset=chunk.start_offset + candidate.end_offset,
-                        page_number=parsed.page_at(chunk.start_offset + candidate.start_offset),
-                        embedding=self._embedding_provider.embed(candidate.text),
-                        embedding_model=self._embedding_provider.model_name,
+                        start_offset=candidate.start_offset,
+                        end_offset=candidate.end_offset,
+                        page_number=parsed.page_at(candidate.start_offset),
+                        embedding=next(vectors),
+                        embedding_model=model_name,
                     )
-                    for candidate in extract_claims(chunk.content)
+                    for candidate in candidates
                 ]
+                claim_count += len(candidates)
                 document.chunks.append(chunk_entity)
             session.add(source)
             session.commit()
-            return self._source_response(source)
+            timings["store"] = _elapsed_ms(started)
+            response = self._source_response(source)
+            response.ingestion = IngestionStats(
+                chunk_count=len(chunks), claim_count=claim_count, timings=timings
+            )
+            return response
 
     def get_document(self, project_id: str, document_id: str) -> DocumentResponse:
         with self._session_factory() as session:
@@ -153,13 +197,19 @@ class IngestionService:
                 },
             )
 
-    def list_documents(self, project_id: str) -> list[DocumentResponse]:
+    def list_documents(
+        self, project_id: str, limit: int | None = None, offset: int = 0
+    ) -> list[DocumentResponse]:
         with self._session_factory() as session:
             documents = session.scalars(
-                select(Document)
-                .join(Document.source)
-                .where(Source.project_id == project_id)
-                .order_by(Document.created_at)
+                _paginate(
+                    select(Document)
+                    .join(Document.source)
+                    .where(Source.project_id == project_id)
+                    .order_by(Document.created_at, Document.id),
+                    limit,
+                    offset,
+                )
             ).all()
             if not session.get(Project, project_id):
                 raise KeyError(project_id)
@@ -181,7 +231,9 @@ class IngestionService:
             ).all()
             return [ChunkResponse.model_validate(chunk, from_attributes=True) for chunk in chunks]
 
-    def list_claims(self, project_id: str, document_id: str) -> list[ClaimResponse]:
+    def list_claims(
+        self, project_id: str, document_id: str, limit: int | None = None, offset: int = 0
+    ) -> list[ClaimResponse]:
         with self._session_factory() as session:
             document = session.scalar(
                 select(Document)
@@ -191,102 +243,57 @@ class IngestionService:
             if document is None:
                 raise KeyError(document_id)
             claims = session.scalars(
-                select(Claim)
-                .join(Claim.chunk)
-                .where(Chunk.document_id == document_id)
-                .order_by(Claim.start_offset)
+                _paginate(
+                    select(Claim)
+                    .join(Claim.chunk)
+                    .where(Chunk.document_id == document_id)
+                    .order_by(Claim.start_offset, Claim.id),
+                    limit,
+                    offset,
+                )
             ).all()
             return [ClaimResponse.model_validate(claim, from_attributes=True) for claim in claims]
 
     def analyze(self, project_id: str, provider: str = "deterministic") -> list[FindingResponse]:
-        if provider not in {"deterministic", "azure", "ollama"}:
-            raise ValueError("provider must be 'deterministic', 'azure', or 'ollama'.")
+        """Run an analysis synchronously and return all project findings."""
+        self._validate_provider(provider)
+        settings = AnalysisSettings.from_environment()
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
                 raise KeyError(project_id)
-            claims = session.scalars(
-                select(Claim)
-                .join(Claim.chunk)
-                .join(Chunk.document)
-                .join(Document.source)
-                .where(Source.project_id == project_id)
-                .order_by(Claim.start_offset)
-            ).all()
-            conflicts = compare_claims(claims)
-            if provider in {"azure", "ollama"}:
-                llm_provider = (
-                    AzureOpenAIProvider() if provider == "azure" else OllamaChatProvider()
-                )
-                semantic_conflicts = []
-                candidate_pairs = retrieve_candidate_pairs(
-                    claims,
-                    threshold=float(os.getenv("CLAIM_SIMILARITY_THRESHOLD", "0.35")),
-                )
-                pairs = {(pair.first.id, pair.second.id) for pair in candidate_pairs}
-                pairs.update((conflict.claim_a.id, conflict.claim_b.id) for conflict in conflicts)
-                claims_by_id = {claim.id: claim for claim in claims}
-                for first_id, second_id in pairs:
-                    first = claims_by_id[first_id]
-                    second = claims_by_id[second_id]
-                    decision = compare_with_llm(
-                        first, second, llm_provider
-                    )
-                    if decision.relationship != "unrelated":
-                        semantic_conflicts.append(
-                            SimpleNamespace(
-                                claim_a=first,
-                                claim_b=second,
-                                severity=decision.severity,
-                                confidence=decision.confidence,
-                                explanation=decision.explanation,
-                            )
-                        )
-                conflicts = semantic_conflicts
-            existing = {
-                (finding.claim_a_id, finding.claim_b_id)
-                for finding in session.scalars(
-                    select(Finding).where(Finding.project_id == project_id)
-                ).all()
-            }
-            for conflict in conflicts:
-                pair = (conflict.claim_a.id, conflict.claim_b.id)
-                if pair in existing or pair[::-1] in existing:
-                    continue
-                session.add(
-                    Finding(
-                        id=str(uuid4()),
-                        project_id=project_id,
-                        claim_a_id=conflict.claim_a.id,
-                        claim_b_id=conflict.claim_b.id,
-                        finding_type="contradiction",
-                        severity=conflict.severity,
-                        confidence=conflict.confidence,
-                        explanation=conflict.explanation,
-                        status="needs_review",
-                        created_at=datetime.now(timezone.utc),
-                    )
-                )
-            session.commit()
-            findings = session.scalars(
-                select(Finding)
-                .where(Finding.project_id == project_id)
-                .order_by(Finding.created_at)
-            ).all()
-            return [self._finding_response(finding) for finding in findings]
+            run_analysis(session, project_id, provider, self._llm_factory, settings=settings)
+        return self.list_findings(project_id)
 
     def create_analysis_run(self, project_id: str, provider: str) -> AnalysisRunResponse:
-        if provider not in {"deterministic", "azure", "ollama"}:
-            raise ValueError("provider must be 'deterministic', 'azure', or 'ollama'.")
+        self._validate_provider(provider)
+        AnalysisSettings.from_environment()  # reject invalid configuration before queueing
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
                 raise KeyError(project_id)
+            active = session.scalar(
+                select(AnalysisRun)
+                .where(
+                    AnalysisRun.project_id == project_id,
+                    AnalysisRun.status.in_(ACTIVE_RUN_STATUSES),
+                )
+                .order_by(AnalysisRun.created_at.desc())
+            )
+            if active is not None:
+                if self._is_stale(active):
+                    self._fail(active, "The analysis stopped reporting progress and was abandoned.")
+                    session.commit()
+                else:
+                    raise ActiveRunError(self._analysis_run_response(active))
+            now = datetime.now(timezone.utc)
             run = AnalysisRun(
                 id=str(uuid4()),
                 project_id=project_id,
                 provider=provider,
                 status="queued",
                 finding_count=0,
-                created_at=datetime.now(timezone.utc),
+                created_at=now,
+                updated_at=now,
+                phase="queued",
             )
             session.add(run)
             session.commit()
@@ -295,32 +302,41 @@ class IngestionService:
     def execute_analysis_run(self, run_id: str) -> None:
         with self._session_factory() as session:
             run = session.get(AnalysisRun, run_id)
-            if run is None:
+            if run is None or run.status != "queued":
                 return
             run.status = "running"
-            run.started_at = datetime.now(timezone.utc)
+            run.started_at = run.updated_at = datetime.now(timezone.utc)
             session.commit()
-            project_id, provider = run.project_id, run.provider
-
-        try:
-            findings = self.analyze(project_id, provider)
-        except Exception as error:
-            with self._session_factory() as session:
+            try:
+                run_analysis(session, run.project_id, run.provider, self._llm_factory, run=run)
+            except Exception as error:
+                session.rollback()
                 run = session.get(AnalysisRun, run_id)
-                if run is not None:
-                    run.status = "failed"
-                    run.error = str(error)
-                    run.completed_at = datetime.now(timezone.utc)
-                    session.commit()
-            return
-
-        with self._session_factory() as session:
-            run = session.get(AnalysisRun, run_id)
-            if run is not None:
-                run.status = "completed"
-                run.finding_count = len(findings)
-                run.completed_at = datetime.now(timezone.utc)
+                self._fail(run, str(error) or error.__class__.__name__)
                 session.commit()
+                return
+            run.status = "completed"
+            run.phase = "completed"
+            run.finding_count = len(
+                session.scalars(select(Finding.id).where(Finding.project_id == run.project_id)).all()
+            )
+            run.completed_at = run.updated_at = datetime.now(timezone.utc)
+            session.commit()
+
+    def recover_interrupted_runs(self) -> int:
+        """Mark runs left queued/running by a previous process as failed.
+
+        Background tasks do not survive a restart, so at startup every active run
+        is orphaned. Assumes a single API process per database.
+        """
+        with self._session_factory() as session:
+            runs = session.scalars(
+                select(AnalysisRun).where(AnalysisRun.status.in_(ACTIVE_RUN_STATUSES))
+            ).all()
+            for run in runs:
+                self._fail(run, "The API restarted while this analysis was running.")
+            session.commit()
+            return len(runs)
 
     def get_analysis_run(self, project_id: str, run_id: str) -> AnalysisRunResponse:
         with self._session_factory() as session:
@@ -334,14 +350,20 @@ class IngestionService:
                 raise KeyError(run_id)
             return self._analysis_run_response(run)
 
-    def list_findings(self, project_id: str) -> list[FindingResponse]:
+    def list_findings(
+        self, project_id: str, limit: int | None = None, offset: int = 0
+    ) -> list[FindingResponse]:
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
                 raise KeyError(project_id)
             findings = session.scalars(
-                select(Finding)
-                .where(Finding.project_id == project_id)
-                .order_by(Finding.created_at)
+                _paginate(
+                    select(Finding)
+                    .where(Finding.project_id == project_id)
+                    .order_by(Finding.created_at, Finding.id),
+                    limit,
+                    offset,
+                )
             ).all()
             return [self._finding_response(finding) for finding in findings]
 
@@ -411,6 +433,26 @@ class IngestionService:
                 for chunk in chunks
             ]
             return sorted(results, key=lambda result: result["score"], reverse=True)[:limit]
+
+    @staticmethod
+    def _validate_provider(provider: str) -> None:
+        if provider not in PROVIDERS:
+            raise ValueError("provider must be 'deterministic', 'azure', or 'ollama'.")
+
+    @staticmethod
+    def _is_stale(run: AnalysisRun) -> bool:
+        """A run that has not reported progress for longer than the analysis timeout."""
+        timeout = AnalysisSettings.from_environment().timeout_seconds
+        last_seen = run.updated_at or run.created_at
+        if last_seen.tzinfo is None:  # SQLite returns naive datetimes
+            last_seen = last_seen.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - last_seen > timedelta(seconds=timeout + 60)
+
+    @staticmethod
+    def _fail(run: AnalysisRun, message: str) -> None:
+        run.status = "failed"
+        run.error = message
+        run.completed_at = run.updated_at = datetime.now(timezone.utc)
 
     @staticmethod
     def _project_response(project: Project) -> ProjectResponse:
@@ -485,3 +527,46 @@ class IngestionService:
     def _source_type(filename: str) -> str:
         suffix = PurePath(filename).suffix.lower()
         return SUPPORTED_TYPES[suffix]
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)
+
+
+def _paginate(statement, limit: int | None, offset: int):
+    if limit is not None and not 1 <= limit <= 1000:
+        raise ValueError("limit must be between 1 and 1000.")
+    if offset < 0:
+        raise ValueError("offset must not be negative.")
+    statement = statement.offset(offset)
+    return statement.limit(limit) if limit is not None else statement
+
+
+def _assign_to_chunks(candidates, chunks) -> list[list]:
+    """Attach each document-level claim to the first chunk that contains it.
+
+    A sentence spanning a chunk boundary goes to the chunk where it starts.
+    """
+    assigned: list[list] = [[] for _ in chunks]
+    for candidate in candidates:
+        containing = next(
+            (
+                index
+                for index, chunk in enumerate(chunks)
+                if chunk.start_offset <= candidate.start_offset
+                and candidate.end_offset <= chunk.end_offset
+            ),
+            None,
+        )
+        if containing is None:
+            containing = next(
+                (
+                    index
+                    for index, chunk in reversed(list(enumerate(chunks)))
+                    if chunk.start_offset <= candidate.start_offset
+                ),
+                0,
+            )
+        if chunks:
+            assigned[containing].append(candidate)
+    return assigned

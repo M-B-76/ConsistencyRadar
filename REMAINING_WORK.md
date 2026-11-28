@@ -27,46 +27,51 @@ The project currently provides an end-to-end local MVP:
 
 ## Priority 1 — Improve the current MVP
 
-### 1. Make large-file analysis more observable
+### 1. Make large-file analysis more observable — done
 
-- Add detailed progress counters for ingestion and analysis.
-- Display the current analysis phase in the frontend.
-- Record timing for parsing, embedding, retrieval, and LLM requests.
-- Surface timeout and connection errors from the Ollama host clearly.
-- Add configurable request and analysis timeouts.
-- Prevent duplicate analysis runs for the same project when one is already active.
+Runs report phase, progress counters, claim/pair counts, and per-phase and
+per-LLM-request timings; uploads report chunk/claim counts and timings; the
+dashboard shows run progress; Ollama/Azure timeouts, connection failures, and
+missing models produce actionable errors; request and run timeouts are
+configurable; only one run per project can be active, and runs interrupted by
+a restart are recovered. `GET /health/ollama` checks the host and models.
 
-### 2. Improve large-document performance
+### 2. Improve large-document performance — mostly done
 
-- Add configurable limits for the number of claims and candidate pairs.
-- Batch embedding requests where supported.
-- Batch or queue semantic comparison requests.
-- Avoid repeatedly comparing the same claim pairs.
-- Add pagination for documents, claims, findings, and sources.
-- Measure performance using larger representative files.
+Done: configurable pair limit, batched Ollama embeddings (with fallback for
+older servers), vectorized candidate retrieval, grouped deterministic
+comparison, throttled progress commits, cached LLM decisions per claim pair,
+pagination for documents, claims, and findings, and a scale test
+(`evaluation/scripts/run_scale_test.py`; ~5 s for 3,000 claims excluding model
+time). Fixed: overlapping chunks used to store claims twice.
 
-### 3. Strengthen evaluation
+Remaining:
 
-Expand the evaluation dataset with:
+- **Group findings by attribute.** One drifting value conflicts with every
+  agreeing claim, so a single real issue can produce dozens of findings
+  (3,000 generated claims with 3% drift → ~3,700 findings). Findings should be
+  clustered per attribute ("user data retention: 30 days ×14, 90 days ×1").
+- Parallel or batched LLM comparison requests (currently sequential).
+- Measure with real large documents and real Ollama latency.
+- Deterministic comparison is still quadratic within a dimension group.
+- Pagination for sources (no source list endpoint yet).
 
-- Paraphrased contradictions.
-- Unrelated claims with similar wording.
-- Numerical differences.
-- Unit conversions and unit conflicts.
-- Temporal and version conflicts.
-- Requirement-versus-implementation examples.
-- Documentation drift examples.
-- Compliance-rule examples.
-- False-positive cases.
+### 3. Strengthen evaluation — partly done
 
-Measure:
+Done: 36-case benchmark across paraphrase, unrelated-similar-wording,
+numerical, unit, temporal/version, requirement-vs-implementation, drift,
+compliance, and false-positive categories; a 16-case held-out set; precision,
+recall, F1, false-positive rate, per-category results, extraction coverage,
+and latency; saved baselines in `evaluation/benchmarks/`.
 
-- Claim extraction accuracy.
+Remaining:
+
+- Run and record the Ollama/Qwen baseline.
+- Claim extraction accuracy against labelled expected claims (currently only
+  coverage is measured).
 - Candidate retrieval precision and recall.
-- Contradiction precision, recall, and F1 score.
-- False-positive rate.
 - Evidence-link accuracy.
-- Average and worst-case latency.
+- More cases from real documents rather than single sentences.
 
 ## Priority 2 — Complete the core product capabilities
 
@@ -274,15 +279,8 @@ candidate retrieval and comparison behavior.
 
 ## Recommended next milestone
 
-The next practical milestone should be **large-file reliability and evaluation**:
-
-1. Add detailed analysis progress and timing.
-2. Add candidate limits and batching.
-3. Expand the benchmark with paraphrase, numerical, temporal, and false-positive
-   cases.
-4. Test with several larger document sets.
-5. Record latency, candidate counts, findings, and failure cases.
-
-This milestone improves the current working product without prematurely adding
-production infrastructure.
-
+1. Run the Ollama/Qwen benchmark and a real-document analysis with Ollama
+   embeddings; record latency and failure cases.
+2. Group findings by attribute so one drifting value is one reviewable issue.
+3. Add recommendations to findings (item 9).
+4. Unsupported-claim detection (item 6).

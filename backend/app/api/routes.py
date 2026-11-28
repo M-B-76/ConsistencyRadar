@@ -1,6 +1,6 @@
 """HTTP endpoints for projects and source ingestion."""
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 
 from app.models.schemas import (
@@ -16,7 +16,7 @@ from app.models.schemas import (
     SearchResultResponse,
     SourceResponse,
 )
-from app.services.ingestion.service import IngestionService
+from app.services.ingestion.service import ActiveRunError, IngestionService
 
 router = APIRouter(prefix="/api")
 ingestion_service = IngestionService()
@@ -87,9 +87,13 @@ def get_document(project_id: str, document_id: str) -> DocumentResponse:
     response_model=list[DocumentResponse],
     tags=["documents"],
 )
-def list_documents(project_id: str) -> list[DocumentResponse]:
+def list_documents(
+    project_id: str,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> list[DocumentResponse]:
     try:
-        return ingestion_service.list_documents(project_id)
+        return ingestion_service.list_documents(project_id, limit, offset)
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -117,9 +121,14 @@ def list_chunks(project_id: str, document_id: str) -> list[ChunkResponse]:
     response_model=list[ClaimResponse],
     tags=["claims"],
 )
-def list_claims(project_id: str, document_id: str) -> list[ClaimResponse]:
+def list_claims(
+    project_id: str,
+    document_id: str,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> list[ClaimResponse]:
     try:
-        return ingestion_service.list_claims(project_id, document_id)
+        return ingestion_service.list_claims(project_id, document_id, limit, offset)
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -161,6 +170,11 @@ def start_analysis_run(
         run = ingestion_service.create_analysis_run(project_id, provider)
         background_tasks.add_task(ingestion_service.execute_analysis_run, run.id)
         return run
+    except ActiveRunError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": str(error), "run_id": error.run.id, "status": error.run.status},
+        )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
     except KeyError:
@@ -190,9 +204,13 @@ def get_analysis_run(project_id: str, run_id: str) -> AnalysisRunResponse:
     response_model=list[FindingResponse],
     tags=["analysis"],
 )
-def list_findings(project_id: str) -> list[FindingResponse]:
+def list_findings(
+    project_id: str,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> list[FindingResponse]:
     try:
-        return ingestion_service.list_findings(project_id)
+        return ingestion_service.list_findings(project_id, limit, offset)
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

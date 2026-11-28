@@ -65,6 +65,11 @@
             <button id="analyze" type="button">Run analysis</button>
           </div>
         </div>
+        <div id="run-progress" class="run-progress" hidden>
+          <p id="run-phase" class="run-phase"></p>
+          <progress id="run-bar" max="1" value="0"></progress>
+          <p id="run-details" class="muted"></p>
+        </div>
         <div class="filters">
           <label for="severity-filter">Severity
             <select id="severity-filter">

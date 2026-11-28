@@ -38,27 +38,47 @@ def compare_claims(claims: list[Claim]) -> list[ClaimConflict]:
     structures = [(claim, _structure(claim)) for claim in claims]
     structures = [(claim, structure) for claim, structure in structures if structure]
     conflicts: list[ClaimConflict] = []
-    for index, (first, first_structure) in enumerate(structures):
-        for second, second_structure in structures[index + 1 :]:
-            if not _same_attribute(first_structure, second_structure):
-                continue
-            if not _comparable(first_structure, second_structure):
-                continue
-            if not _values_conflict(first_structure, second_structure):
-                continue
-            severity, confidence_factor = _severity(first.category, second.category)
-            conflicts.append(
-                ClaimConflict(
-                    claim_a=first,
-                    claim_b=second,
-                    severity=severity,
-                    confidence=round(
-                        min(first.confidence, second.confidence) * confidence_factor, 4
-                    ),
-                    explanation=_explanation(first, first_structure, second, second_structure),
-                )
+    for (first, first_structure), (second, second_structure) in _candidate_pairs(structures):
+        if not _same_attribute(first_structure, second_structure):
+            continue
+        if not _values_conflict(first_structure, second_structure):
+            continue
+        severity, confidence_factor = _severity(first.category, second.category)
+        conflicts.append(
+            ClaimConflict(
+                claim_a=first,
+                claim_b=second,
+                severity=severity,
+                confidence=round(
+                    min(first.confidence, second.confidence) * confidence_factor, 4
+                ),
+                explanation=_explanation(first, first_structure, second, second_structure),
             )
+        )
     return conflicts
+
+
+def _candidate_pairs(structures):
+    """Yield only pairs with compatible dimensions, in the original claim order.
+
+    Grouping by dimension avoids comparing every claim with every other claim:
+    a duration can never conflict with a data size.
+    """
+    groups: dict[str, list[int]] = {}
+    for index, (_claim, structure) in enumerate(structures):
+        groups.setdefault(structure.dimension, []).append(index)
+    pairs: list[tuple[int, int]] = []
+    names = sorted(groups)
+    for position, name in enumerate(names):
+        members = groups[name]
+        pairs.extend(
+            (members[i], members[j]) for i in range(len(members)) for j in range(i + 1, len(members))
+        )
+        for other in names[position + 1 :]:
+            if _comparable(structures[members[0]][1], structures[groups[other][0]][1]):
+                pairs.extend((i, j) for i in members for j in groups[other])
+    for i, j in sorted((min(i, j), max(i, j)) for i, j in pairs):
+        yield structures[i], structures[j]
 
 
 def _structure(claim: Claim) -> _Structure | None:

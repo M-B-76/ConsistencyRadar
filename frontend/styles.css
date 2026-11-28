@@ -41,6 +41,11 @@ select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; col
 .high strong { color: #ff7b72; }
 .medium strong { color: #f0883e; }
 .review strong { color: #d29922; }
+.run-progress { background: #0d1117; border: 1px solid #30363d; border-radius: 10px; margin-top: 20px; padding: 14px 16px; }
+.run-progress[hidden] { display: none; }
+.run-phase { font-weight: 600; margin-bottom: 8px; }
+.run-progress progress { accent-color: #58a6ff; height: 10px; width: 100%; }
+.run-progress .muted { font-size: 0.82rem; margin: 8px 0 0; }
 .filters { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
 .filters label { margin-bottom: 0; }
 .filters select { display: block; margin-top: 6px; min-width: 150px; }

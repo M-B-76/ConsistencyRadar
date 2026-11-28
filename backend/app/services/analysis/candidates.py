@@ -1,9 +1,15 @@
 """Semantic candidate-pair retrieval for claim comparison."""
 
+from collections import Counter
 from dataclasses import dataclass
 
+import numpy as np
+
 from app.models.entities import Claim
-from app.services.embeddings.provider import cosine_similarity
+
+# Rows of the similarity matrix computed at once; bounds memory to
+# _BLOCK_SIZE x len(claims) floats regardless of project size.
+_BLOCK_SIZE = 512
 
 
 @dataclass(frozen=True)
@@ -18,21 +24,55 @@ def retrieve_candidate_pairs(
     threshold: float = 0.35,
     max_pairs: int = 500,
 ) -> list[ClaimPair]:
+    """Return the most similar cross-document claim pairs, best first.
+
+    Claims without an embedding, or whose embedding dimension differs from the
+    project's most common one (e.g. after switching embedding model), are skipped.
+    """
     if not 0 <= threshold <= 1:
         raise ValueError("threshold must be between 0 and 1.")
     if max_pairs < 1:
         raise ValueError("max_pairs must be positive.")
 
-    candidates: list[ClaimPair] = []
-    for index, first in enumerate(claims):
-        for second in claims[index + 1 :]:
-            if first.chunk.document_id == second.chunk.document_id:
-                continue
-            if not first.embedding or not second.embedding:
-                continue
-            if len(first.embedding) != len(second.embedding):
-                continue
-            score = cosine_similarity(first.embedding, second.embedding)
-            if score >= threshold:
-                candidates.append(ClaimPair(first, second, score))
-    return sorted(candidates, key=lambda pair: pair.score, reverse=True)[:max_pairs]
+    dimension_counts = Counter(len(claim.embedding) for claim in claims if claim.embedding)
+    if not dimension_counts:
+        return []
+    dimension = dimension_counts.most_common(1)[0][0]
+    usable = [claim for claim in claims if claim.embedding and len(claim.embedding) == dimension]
+    if len(usable) < 2:
+        return []
+
+    vectors = np.asarray([claim.embedding for claim in usable], dtype=np.float32)
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    vectors = np.divide(vectors, norms, out=np.zeros_like(vectors), where=norms > 0)
+    documents = np.asarray([claim.chunk.document_id for claim in usable])
+
+    rows: list[np.ndarray] = []
+    cols: list[np.ndarray] = []
+    scores: list[np.ndarray] = []
+    for start in range(0, len(usable), _BLOCK_SIZE):
+        block = vectors[start : start + _BLOCK_SIZE] @ vectors.T
+        row_index = np.arange(start, start + block.shape[0])[:, None]
+        col_index = np.arange(len(usable))[None, :]
+        mask = (
+            (col_index > row_index)  # each unordered pair once, no self-pairs
+            & (documents[start : start + block.shape[0], None] != documents[None, :])
+            & (block >= threshold)
+        )
+        block_rows, block_cols = np.nonzero(mask)
+        rows.append(block_rows + start)
+        cols.append(block_cols)
+        scores.append(block[block_rows, block_cols])
+
+    all_scores = np.concatenate(scores)
+    if all_scores.size == 0:
+        return []
+    all_rows, all_cols = np.concatenate(rows), np.concatenate(cols)
+    if all_scores.size > max_pairs:
+        keep = np.argpartition(-all_scores, max_pairs - 1)[:max_pairs]
+        all_rows, all_cols, all_scores = all_rows[keep], all_cols[keep], all_scores[keep]
+    order = np.argsort(-all_scores, kind="stable")
+    return [
+        ClaimPair(usable[all_rows[i]], usable[all_cols[i]], float(all_scores[i]))
+        for i in order
+    ]

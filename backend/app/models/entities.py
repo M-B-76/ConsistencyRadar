@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -126,3 +126,40 @@ class AnalysisRun(Base):
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Progress reporting; updated while the run executes.
+    updated_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    phase: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    progress_current: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    progress_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    claim_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    candidate_pair_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    compared_pair_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cached_pair_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_pair_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    pair_limit_reached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    timings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class PairComparison(Base):
+    """A semantic comparison already made for a claim pair, so re-runs can skip it.
+
+    Claims are immutable once ingested, so a decision stays valid for the same
+    provider and model. ``claim_a_id`` is always the smaller of the two ids.
+    """
+
+    __tablename__ = "pair_comparisons"
+    __table_args__ = (
+        UniqueConstraint("claim_a_id", "claim_b_id", "provider", "model", name="uq_pair_comparison"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
+    claim_a_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    claim_b_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    relationship_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    confidence: Mapped[float] = mapped_column(nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(nullable=False)

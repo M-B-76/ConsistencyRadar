@@ -123,6 +123,47 @@ Ollama/Qwen semantic comparison is available with
 `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` (default: `qwen2.5:7b`) in the API
 process. The request sends only candidate claims, not full documents.
 
+With an LLM provider the analysis is hybrid: deterministic conflicts become
+findings directly, and the model is asked only about semantically similar pairs
+the rules did not flag. Model decisions are cached per claim pair and model, so
+re-running an analysis (or resuming one that timed out) skips pairs already
+compared.
+
+### Background analysis runs
+
+`POST /api/projects/{project_id}/analysis-runs?provider=...` queues a run and
+returns `202`; poll `GET /api/projects/{project_id}/analysis-runs/{run_id}` for
+`status`, `phase` (`loading_claims`, `deterministic`, `retrieval`, `semantic`,
+`saving_findings`), `progress_current`/`progress_total`, claim and pair counts,
+and per-phase `timings` in milliseconds. Only one run per project can be active:
+a second request returns `409` with the active `run_id`. Runs left active by an
+API restart are marked failed at startup (one API process per database is
+assumed).
+
+### Checking the Ollama host
+
+`GET /health/ollama` reports whether `OLLAMA_BASE_URL` is reachable and whether
+the configured chat and embedding models are installed (`200` when ready,
+`503` with a reason otherwise).
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANALYSIS_TIMEOUT_SECONDS` | `1800` | Total time budget for one analysis run; completed comparisons are kept. |
+| `ANALYSIS_MAX_PAIRS` | `500` | Maximum semantic candidate pairs sent to the model per run. |
+| `CLAIM_SIMILARITY_THRESHOLD` | `0.35` | Minimum embedding similarity for a candidate pair. |
+| `OLLAMA_CHAT_TIMEOUT` | `120` | Seconds per Ollama chat request. |
+| `OLLAMA_EMBEDDING_TIMEOUT` | `60` | Seconds per Ollama embedding request. |
+| `OLLAMA_EMBEDDING_BATCH_SIZE` | `32` | Texts per batch embedding request. |
+| `AZURE_OPENAI_TIMEOUT` | `60` | Seconds per Azure OpenAI request. |
+
+List endpoints for documents, claims, and findings accept optional `limit`
+(1–1000) and `offset` query parameters.
+
+Measure pipeline performance on generated document sets with
+`python evaluation/scripts/run_scale_test.py --sizes 500 1500 3000`.
+
 Dashboard-ready counts are available from
 `GET /api/projects/{project_id}/findings/summary`, grouped by severity and
 status.

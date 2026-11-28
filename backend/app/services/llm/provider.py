@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from app.core.http_errors import describe_http_error, timeout_from_environment
+
 
 class LLMProvider(Protocol):
     """Interface for semantic reasoning over retrieved evidence."""
@@ -38,7 +40,9 @@ class AzureOpenAIProvider:
             "AZURE_OPENAI_API_VERSION", "2024-10-21"
         )
         self.model_name = self.deployment
-        self._client = client or httpx.Client(timeout=60.0)
+        self._client = client or httpx.Client(
+            timeout=timeout_from_environment("AZURE_OPENAI_TIMEOUT", 60.0)
+        )
 
     def complete(self, messages: list[dict[str, str]]) -> str:
         if not self.endpoint or not self.api_key or not self.deployment:
@@ -51,13 +55,20 @@ class AzureOpenAIProvider:
             f"{self.endpoint}/openai/deployments/{self.deployment}/chat/completions"
             f"?api-version={self.api_version}"
         )
-        response = self._client.post(
-            url,
-            headers={"api-key": self.api_key, "Content-Type": "application/json"},
-            json={"messages": messages, "temperature": 0},
-        )
-        response.raise_for_status()
-        payload: Mapping[str, Any] = response.json()
+        try:
+            response = self._client.post(
+                url,
+                headers={"api-key": self.api_key, "Content-Type": "application/json"},
+                json={"messages": messages, "temperature": 0},
+            )
+            response.raise_for_status()
+            payload: Mapping[str, Any] = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise RuntimeError(
+                describe_http_error(
+                    error, "Azure OpenAI", self.endpoint, self.deployment, "AZURE_OPENAI_TIMEOUT"
+                )
+            ) from error
         try:
             return str(payload["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError) as error:
@@ -77,7 +88,9 @@ class OllamaChatProvider:
             base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
         ).rstrip("/")
         self.model_name = model_name or os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
-        self._client = client or httpx.Client(timeout=120.0)
+        self._client = client or httpx.Client(
+            timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 120.0)
+        )
 
     def complete(self, messages: list[dict[str, str]]) -> str:
         try:
@@ -89,7 +102,9 @@ class OllamaChatProvider:
             content = response.json()["message"]["content"]
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             raise RuntimeError(
-                f"Ollama chat request failed for model '{self.model_name}'."
+                describe_http_error(
+                    error, "Ollama chat", self.base_url, self.model_name, "OLLAMA_CHAT_TIMEOUT"
+                )
             ) from error
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("Ollama returned an empty chat response.")

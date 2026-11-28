@@ -161,3 +161,34 @@ def test_documents_persist_across_service_instances(tmp_path) -> None:
     document = second_service.get_document(project.id, document_id)
 
     assert document.content == "Retention is 30 days."
+
+
+def test_overlapping_chunks_do_not_duplicate_claims(tmp_path) -> None:
+    import asyncio
+    from fastapi import UploadFile
+    from io import BytesIO
+    from starlette.datastructures import Headers
+    from app.services.storage.local import LocalSourceStorage
+
+    service = IngestionService(
+        f"sqlite:///{(tmp_path / 'chunks.db').as_posix()}",
+        storage=LocalSourceStorage(tmp_path / "storage"),
+    )
+    # ~40 sentences in one paragraph: forces several overlapping chunks.
+    sentences = [f"Queue {index} messages are retained for {index + 1} days." for index in range(40)]
+    text = " ".join(sentences)
+    project = service.create_project("Overlap")
+    upload = UploadFile(file=BytesIO(text.encode()), filename="long.txt",
+                        headers=Headers({"content-type": "text/plain"}))
+
+    source = asyncio.run(service.ingest(project.id, upload))
+    document_id = source.documents[0].id
+    claims = service.list_claims(project.id, document_id)
+    chunks = service.list_chunks(project.id, document_id)
+    service.dispose()
+
+    assert len(chunks) > 1
+    assert len(claims) == 40
+    assert [claim.text for claim in claims] == sentences
+    for claim in claims:
+        assert text[claim.start_offset : claim.end_offset] == claim.text
