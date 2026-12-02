@@ -58,7 +58,15 @@ and claims; HTML scripts, styles, and navigation are skipped, and table rows
 are kept as `cell | cell` lines.
 Projects and parsed documents are persisted in SQLite by default. Set the
 `DATABASE_URL` environment variable to use another SQLAlchemy-supported
-database.
+database; for PostgreSQL install the `postgres` extra
+(`pip install -e ".[postgres]"`) and use `postgresql+psycopg://...`.
+
+The schema is managed with Alembic (`backend/app/migrations`). The API applies
+pending migrations at startup; databases created before migrations existed
+are upgraded in place and stamped. After changing a model, create a revision
+with `alembic revision --autogenerate -m "describe the change"` and review it.
+PostgreSQL DDL has been checked with `alembic upgrade head --sql`, but the
+application has not yet been run against a PostgreSQL server.
 
 Each parsed document is split into provenance-preserving chunks and indexed
 with a deterministic local embedding provider. Search is available through
