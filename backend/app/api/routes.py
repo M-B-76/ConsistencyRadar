@@ -21,6 +21,7 @@ from app.models.schemas import (
     SourceResponse,
 )
 from app.services.ingestion.service import ActiveRunError, IngestionService
+from app.services.reports.builder import FORMATS
 
 router = APIRouter(prefix="/api")
 ingestion_service = IngestionService()
@@ -324,6 +325,44 @@ def delete_rule(project_id: str, rule_id: str) -> Response:
             detail="Project or rule was not found.",
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+_STATUSES = {"needs_review", "confirmed", "dismissed", "resolved"}
+
+
+@router.get("/projects/{project_id}/report", tags=["reports"])
+def project_report(
+    project_id: str,
+    format: str = Query(default="markdown", pattern="^(markdown|html|csv|json)$"),
+    status_filter: str | None = Query(
+        default=None,
+        alias="status",
+        description="Comma-separated statuses to include, e.g. needs_review,confirmed.",
+    ),
+    download: bool = False,
+) -> Response:
+    """Audit report of all issues and findings with their evidence."""
+    statuses = None
+    if status_filter:
+        statuses = {value.strip() for value in status_filter.split(",") if value.strip()}
+        unknown = statuses - _STATUSES
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown status: {', '.join(sorted(unknown))}.",
+            )
+    try:
+        body = ingestion_service.report(project_id, format, statuses)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+    media_type, extension = FORMATS[format]
+    headers = {}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="consistency-report.{extension}"'
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 @router.get(

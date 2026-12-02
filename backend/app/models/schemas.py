@@ -119,6 +119,7 @@ class IssueValueGroup(BaseModel):
     claim_count: int
     filenames: list[str]
     claims: list[IssueClaim]
+    includes_rule: bool = False
 
 
 class FindingGroupResponse(BaseModel):

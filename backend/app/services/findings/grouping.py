@@ -59,17 +59,24 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
         claims[finding.claim_a.id] = finding.claim_a
         claims[finding.claim_b.id] = finding.claim_b
 
+    rule_claim_ids = {
+        finding.claim_a_id for finding in findings if finding.finding_type == "compliance_violation"
+    }
     by_value: dict[tuple, dict] = {}
-    for claim in sorted(claims.values(), key=lambda claim: claim.id):
+    ordered = sorted(
+        claims.values(), key=lambda claim: (claim.chunk.document.filename, claim.start_offset, claim.id)
+    )
+    for claim in ordered:
         bound = claim.bound or "exact"
         key = (claim.normalized_value or claim.value.lower(), bound, claim.dimension)
         group = by_value.setdefault(
             key,
             {"label": f"{_BOUND_PREFIX.get(bound, '')}'{claim.value}'", "claim_count": 0,
-             "filenames": [], "claims": []},
+             "filenames": [], "claims": [], "includes_rule": False},
         )
         filename = claim.chunk.document.filename
         group["claim_count"] += 1
+        group["includes_rule"] = group["includes_rule"] or claim.id in rule_claim_ids
         if filename not in group["filenames"]:
             group["filenames"].append(filename)
         group["claims"].append(
@@ -81,14 +88,21 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
                 "section": claim.section,
             }
         )
-    value_groups = sorted(by_value.values(), key=lambda group: -group["claim_count"])
+    # The rule's value first, then by how many claims state each value.
+    value_groups = sorted(
+        by_value.values(),
+        key=lambda group: (not group["includes_rule"], -group["claim_count"], group["label"]),
+    )
 
     statuses = Counter(finding.status for finding in findings)
     severity = max((finding.severity for finding in findings), key=SEVERITY_ORDER.index)
-    has_rule = any(finding.finding_type == "compliance_violation" for finding in findings)
+    has_rule = bool(rule_claim_ids)
+    representative = (
+        claims[min(rule_claim_ids)] if rule_claim_ids else claims[value_groups[0]["claims"][0]["id"]]
+    )
     return {
         "id": f"issue-{root}",
-        "title": _title(claims, value_groups),
+        "title": _title(representative),
         "severity": severity,
         "status": next(iter(statuses)) if len(statuses) == 1 else "mixed",
         "status_counts": dict(statuses),
@@ -102,13 +116,13 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
     }
 
 
-def _title(claims: dict, value_groups: list[dict]) -> str:
+def _title(representative) -> str:
     """Name the issue after a representative claim with its value blanked out.
 
     "User data is retained for 30 days." becomes "User data is retained for …",
     which reads better than stemmed key terms and does not favour either value.
+    Compliance issues are named after their rule.
     """
-    representative = claims[value_groups[0]["claims"][0]["id"]]
     text = representative.text.strip().rstrip(".")
     if representative.value and representative.value in text:
         text = text.replace(representative.value, "…", 1)

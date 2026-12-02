@@ -42,6 +42,19 @@ async function refreshDashboard() {
   ]);
   renderRules(rules);
   renderFindings();
+  renderExportLinks();
+}
+
+function renderExportLinks() {
+  const base = `${apiBase}/api/projects/${projectId}/report`;
+  const links = [
+    ["HTML report", `${base}?format=html`, "Opens a printable report; use Print → Save as PDF"],
+    ["Markdown", `${base}?format=markdown&download=true`, "Download the report as Markdown"],
+    ["CSV", `${base}?format=csv&download=true`, "Download one row per finding"],
+  ];
+  $("export-links").innerHTML = "Export: " + links
+    .map(([label, href, title]) => `<a href="${href}" target="_blank" rel="noreferrer" title="${title}">${label}</a>`)
+    .join(" · ");
 }
 
 const BOUND_LABELS = {min: "at least", max: "at most", exact: "exactly"};
@@ -144,8 +157,8 @@ function renderGroup(group) {
     ? Object.entries(group.status_counts).map(([name, count]) => `${count} ${name.replace("_", " ")}`).join(", ")
     : group.status.replace("_", " ");
   const values = group.values.map((value, index) => `
-    <li class="${index === 0 && group.values.length > 1 && value.claim_count > group.values[1].claim_count ? "majority" : ""}">
-      <strong>${escapeHtml(value.label)}</strong> · ${value.claim_count} claim${value.claim_count === 1 ? "" : "s"}
+    <li class="${value.includes_rule ? "rule-value" : index === 0 && group.values.length > 1 && value.claim_count > group.values[1].claim_count ? "majority" : ""}">
+      <strong>${escapeHtml(value.label)}</strong>${value.includes_rule ? ' <span class="tag">rule</span>' : ""} · ${value.claim_count} claim${value.claim_count === 1 ? "" : "s"}
       <span class="muted">in ${value.filenames.map(escapeHtml).join(", ")}</span>
     </li>`).join("");
   const groupKey = group.id.replace(/[^a-zA-Z0-9-]/g, "");

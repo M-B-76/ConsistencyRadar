@@ -27,6 +27,7 @@ from app.services.claims.extractor import extract_claims
 from app.services.findings.grouping import group_findings
 from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
+from app.services.reports.builder import build_report, report_data
 from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -468,6 +469,19 @@ class IngestionService:
             unit=claim.unit,
             key_terms=claim.key_terms,
         )
+
+    def report(self, project_id: str, report_format: str, statuses: set[str] | None = None) -> str:
+        """Build an audit report; ``statuses`` limits which findings are included."""
+        project = self.get_project(project_id)
+        data = report_data(
+            project,
+            self.list_documents(project_id),
+            self.list_rules(project_id),
+            self.finding_groups(project_id),
+            self.list_findings(project_id),
+            statuses,
+        )
+        return build_report(data, report_format)
 
     def finding_groups(self, project_id: str) -> list[FindingGroupResponse]:
         with self._session_factory() as session:
