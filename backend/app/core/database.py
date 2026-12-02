@@ -49,6 +49,9 @@ def _migrate_sqlite_schema(engine) -> None:
         "storage_key": "TEXT NOT NULL DEFAULT ''",
         "mime_type": "TEXT NOT NULL DEFAULT 'application/octet-stream'",
         "file_size": "INTEGER NOT NULL DEFAULT 0",
+        "version": "INTEGER NOT NULL DEFAULT 1",
+        "supersedes_id": "TEXT",
+        "superseded_at": "DATETIME",
     }
     with engine.begin() as connection:
         for name, definition in additions.items():
@@ -88,6 +91,8 @@ def _migrate_sqlite_schema(engine) -> None:
         finding_columns = {column["name"] for column in inspect(engine).get_columns("findings")}
         if "recommendation" not in finding_columns:
             connection.execute(text("ALTER TABLE findings ADD COLUMN recommendation TEXT"))
+        if "resolution_note" not in finding_columns:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN resolution_note TEXT"))
         chunk_columns = {column["name"] for column in inspect(engine).get_columns("chunks")}
         if "page_number" not in chunk_columns:
             connection.execute(text("ALTER TABLE chunks ADD COLUMN page_number INTEGER"))

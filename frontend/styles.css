@@ -77,6 +77,11 @@ textarea { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; c
 .rule-actions { align-items: center; display: flex; gap: 12px; white-space: nowrap; }
 .rule-actions label { align-items: center; display: flex; gap: 6px; margin: 0; }
 .rule-actions input { width: auto; }
+.resolution { background: rgba(63, 185, 80, 0.1); border-radius: 8px; color: #7ee787; font-size: 0.85rem; padding: 8px 12px; }
+.source .link-button { font-size: 0.8rem; margin-left: 8px; padding: 0; }
+.changes { background: #0d1117; border-left: 3px solid #1f6feb; border-radius: 0 8px 8px 0; font-size: 0.85rem; margin: -4px 0 4px 12px; padding: 8px 12px; }
+.changes p { margin: 0 0 6px; }
+.changes ul { margin: 0; padding-left: 18px; }
 .group-findings { border-top: 1px solid #30363d; margin-top: 14px; padding-top: 14px; }
 .filters select { display: block; margin-top: 6px; min-width: 150px; }
 .filters .muted { font-size: 0.82rem; padding-bottom: 8px; }

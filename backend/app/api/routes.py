@@ -18,6 +18,7 @@ from app.models.schemas import (
     RuleResponse,
     RuleUpdate,
     SearchResultResponse,
+    SourceChangesResponse,
     SourceResponse,
 )
 from app.services.ingestion.service import ActiveRunError, IngestionService
@@ -90,6 +91,22 @@ def download_source(project_id: str, source_id: str) -> Response:
 
 
 @router.get(
+    "/projects/{project_id}/sources/{source_id}/changes",
+    response_model=SourceChangesResponse,
+    tags=["sources"],
+)
+def source_changes(project_id: str, source_id: str) -> SourceChangesResponse:
+    """What changed in this source version compared with the version it replaced."""
+    try:
+        return ingestion_service.source_changes(project_id, source_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or source was not found.",
+        )
+
+
+@router.get(
     "/projects/{project_id}/documents/{document_id}",
     response_model=DocumentResponse,
     tags=["documents"],
@@ -113,9 +130,11 @@ def list_documents(
     project_id: str,
     limit: int | None = Query(default=None, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
+    include_superseded: bool = False,
 ) -> list[DocumentResponse]:
+    """Current document versions; set include_superseded to list replaced versions too."""
     try:
-        return ingestion_service.list_documents(project_id, limit, offset)
+        return ingestion_service.list_documents(project_id, limit, offset, include_superseded)
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -166,6 +166,7 @@ function renderGroup(group) {
     <h3>${escapeHtml(group.title)} · ${escapeHtml(group.severity)}</h3>
     <p class="meta">${group.finding_count} finding${group.finding_count === 1 ? "" : "s"} across ${group.claim_count} claims · ${escapeHtml(statusText)} · up to ${Math.round(group.max_confidence * 100)}% confidence</p>
     <ul class="value-list">${values}</ul>
+    ${group.resolution_note ? `<p class="resolution">${escapeHtml(group.resolution_note)}</p>` : ""}
     <p class="recommendation"><span>Recommendation</span>${escapeHtml(group.recommendation)}</p>
     <div class="status-control">
       <label for="group-status-${groupKey}">Set status for all</label>
@@ -210,10 +211,37 @@ function setView(view) {
 function renderSource(sourceDocument) {
   const item = document.createElement("div");
   item.className = "source";
+  const version = sourceDocument.version > 1 ? ` <span class="tag">v${sourceDocument.version}</span>` : "";
   item.innerHTML = `
-    <span class="source-name">${escapeHtml(sourceDocument.filename)}</span>
-    <span class="source-meta">${escapeHtml(sourceDocument.source_type)} · ${sourceDocument.content.length} characters</span>`;
+    <span class="source-name">${escapeHtml(sourceDocument.filename)}${version}</span>
+    <span class="source-meta">${escapeHtml(sourceDocument.source_type)} · ${sourceDocument.content.length} characters
+      ${sourceDocument.version > 1 ? '<button type="button" class="link-button">What changed</button>' : ""}</span>`;
+  const button = item.querySelector("button");
+  if (button) button.addEventListener("click", () => toggleChanges(item, sourceDocument.source_id, button));
   return item;
+}
+
+async function toggleChanges(item, sourceId, button) {
+  const existing = item.nextElementSibling;
+  if (existing?.classList.contains("changes")) {
+    existing.remove();
+    button.textContent = "What changed";
+    return;
+  }
+  try {
+    const changes = await request(`/api/projects/${projectId}/sources/${sourceId}/changes`);
+    const panel = document.createElement("div");
+    panel.className = "changes";
+    const rows = [
+      ...changes.changed.map((c) => `<li><strong>changed</strong> ${escapeHtml(c.before.value)} → ${escapeHtml(c.after.value)}<span class="muted"> · ${escapeHtml(c.after.text)}</span></li>`),
+      ...changes.added.map((c) => `<li><strong>added</strong> ${escapeHtml(c.text)}</li>`),
+      ...changes.removed.map((c) => `<li><strong>removed</strong> ${escapeHtml(c.text)}</li>`),
+    ];
+    panel.innerHTML = `<p class="muted">Version ${changes.version} compared with version ${changes.previous_version} · ${changes.unchanged_count} claim(s) unchanged</p>
+      <ul>${rows.join("") || "<li>No claim changes.</li>"}</ul>`;
+    item.after(panel);
+    button.textContent = "Hide changes";
+  } catch (error) { showMessage(error.message); }
 }
 
 function renderFinding(finding) {
@@ -223,6 +251,8 @@ function renderFinding(finding) {
     <h3>${escapeHtml(finding.finding_type)} · ${escapeHtml(finding.severity)}</h3>
     <p class="meta">${escapeHtml(finding.status)} · ${Math.round(finding.confidence * 100)}% confidence</p>
     <p>${escapeHtml(finding.explanation)}</p>
+    ${finding.resolution_note ? `<p class="resolution">${escapeHtml(finding.resolution_note)}</p>` : ""}
+    ${finding.outdated && !finding.resolution_note ? '<p class="resolution">One of these claims comes from a replaced source version.</p>' : ""}
     ${finding.recommendation ? `<p class="recommendation"><span>Recommendation</span>${escapeHtml(finding.recommendation)}</p>` : ""}
     <div class="evidence">
       ${renderClaim("CLAIM A", finding.claim_a)}

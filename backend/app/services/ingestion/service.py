@@ -21,6 +21,7 @@ from app.models.schemas import (
     IngestionStats,
     ProjectResponse,
     RuleResponse,
+    SourceChangesResponse,
     SourceResponse,
 )
 from app.services.claims.extractor import extract_claims
@@ -28,6 +29,7 @@ from app.services.findings.grouping import group_findings
 from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
 from app.services.reports.builder import build_report, report_data
+from app.services.versioning import diff_claims
 from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -128,6 +130,19 @@ class IngestionService:
             if project is None:
                 raise KeyError(project_id)
 
+            previous = session.scalar(
+                select(Source).where(
+                    Source.project_id == project_id,
+                    Source.filename == filename,
+                    Source.source_type != RULES_SOURCE_TYPE,
+                    Source.superseded_at.is_(None),
+                )
+            )
+            if previous is not None and previous.content_hash == content_hash:
+                raise ValueError(
+                    f"'{filename}' is identical to its current version (version {previous.version})."
+                )
+            now = datetime.now(timezone.utc)
             source = Source(
                 id=str(uuid4()),
                 project_id=project_id,
@@ -137,8 +152,12 @@ class IngestionService:
                 storage_key="",
                 mime_type=upload.content_type or "application/octet-stream",
                 file_size=len(raw_content),
-                created_at=datetime.now(timezone.utc),
+                created_at=now,
+                version=previous.version + 1 if previous else 1,
+                supersedes_id=previous.id if previous else None,
             )
+            if previous is not None:
+                previous.superseded_at = now
             source.storage_key = self._storage.save(project_id, source.id, raw_content)
             document = Document(
                 id=str(uuid4()),
@@ -220,17 +239,21 @@ class IngestionService:
             )
 
     def list_documents(
-        self, project_id: str, limit: int | None = None, offset: int = 0
+        self,
+        project_id: str,
+        limit: int | None = None,
+        offset: int = 0,
+        include_superseded: bool = False,
     ) -> list[DocumentResponse]:
         with self._session_factory() as session:
+            conditions = [Source.project_id == project_id, Source.source_type != RULES_SOURCE_TYPE]
+            if not include_superseded:
+                conditions.append(Source.superseded_at.is_(None))
             documents = session.scalars(
                 _paginate(
                     select(Document)
                     .join(Document.source)
-                    .where(
-                        Source.project_id == project_id,
-                        Source.source_type != RULES_SOURCE_TYPE,
-                    )
+                    .where(*conditions)
                     .order_by(Document.created_at, Document.id),
                     limit,
                     offset,
@@ -470,6 +493,38 @@ class IngestionService:
             key_terms=claim.key_terms,
         )
 
+    def source_changes(self, project_id: str, source_id: str) -> SourceChangesResponse:
+        """Claims changed, added, and removed compared with the previous version."""
+        with self._session_factory() as session:
+            source = session.scalar(
+                select(Source).where(Source.id == source_id, Source.project_id == project_id)
+            )
+            if source is None:
+                raise KeyError(source_id)
+            previous = session.get(Source, source.supersedes_id) if source.supersedes_id else None
+            diff = diff_claims(
+                self._source_claims(session, previous) if previous else [],
+                self._source_claims(session, source),
+            )
+            return SourceChangesResponse(
+                source_id=source.id,
+                filename=source.filename,
+                version=source.version,
+                previous_source_id=previous.id if previous else None,
+                previous_version=previous.version if previous else None,
+                **diff,
+            )
+
+    @staticmethod
+    def _source_claims(session, source: Source) -> list[Claim]:
+        return session.scalars(
+            select(Claim)
+            .join(Claim.chunk)
+            .join(Chunk.document)
+            .where(Document.source_id == source.id)
+            .order_by(Claim.start_offset)
+        ).all()
+
     def report(self, project_id: str, report_format: str, statuses: set[str] | None = None) -> str:
         """Build an audit report; ``statuses`` limits which findings are included."""
         project = self.get_project(project_id)
@@ -590,7 +645,19 @@ class IngestionService:
 
     @staticmethod
     def _document_response(document: Document) -> DocumentResponse:
-        return DocumentResponse.model_validate(document, from_attributes=True)
+        source = document.source
+        return DocumentResponse(
+            id=document.id,
+            filename=document.filename,
+            source_type=document.source_type,
+            content=document.content,
+            content_hash=document.content_hash,
+            created_at=document.created_at,
+            page_count=document.page_count,
+            source_id=source.id,
+            version=source.version or 1,
+            superseded=source.superseded_at is not None,
+        )
 
     @staticmethod
     def _finding_response(finding: Finding) -> FindingResponse:
@@ -602,6 +669,11 @@ class IngestionService:
             explanation=finding.explanation,
             recommendation=finding.recommendation
             or recommend_for_pair(finding.finding_type, finding.claim_a, finding.claim_b),
+            resolution_note=finding.resolution_note,
+            outdated=any(
+                claim.chunk.document.source.superseded_at is not None
+                for claim in (finding.claim_a, finding.claim_b)
+            ),
             status=finding.status,
             created_at=finding.created_at,
             claim_a=IngestionService._finding_claim_response(finding.claim_a),
@@ -649,6 +721,8 @@ class IngestionService:
             file_size=source.file_size,
             download_url=f"/api/projects/{source.project_id}/sources/{source.id}/download",
             created_at=source.created_at,
+            version=source.version or 1,
+            supersedes_id=source.supersedes_id,
             documents=[cls._document_response(document) for document in source.documents],
         )
 

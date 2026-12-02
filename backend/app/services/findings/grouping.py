@@ -14,6 +14,7 @@ from app.models.entities import Finding
 from app.services.findings.recommendations import recommend_for_group
 
 SEVERITY_ORDER = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+_CLOSED_STATUSES = {"resolved", "dismissed"}
 _BOUND_PREFIX = {"min": "at least ", "max": "at most ", "exact": ""}
 
 
@@ -40,8 +41,14 @@ def group_findings(findings: list[Finding]) -> list[dict]:
         components.setdefault(find(finding.claim_a_id), []).append(finding)
 
     groups = [_summarize(root, members) for root, members in components.items()]
+    # Open issues first, then by severity and size.
     groups.sort(
-        key=lambda group: (-SEVERITY_ORDER.index(group["severity"]), -group["finding_count"], group["id"])
+        key=lambda group: (
+            group["status"] in _CLOSED_STATUSES,
+            -SEVERITY_ORDER.index(group["severity"]),
+            -group["finding_count"],
+            group["id"],
+        )
     )
     return groups
 
@@ -113,6 +120,9 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
         "values": value_groups,
         "recommendation": recommend_for_group(value_groups, has_rule),
         "finding_ids": sorted(finding.id for finding in findings),
+        "resolution_note": next(
+            (finding.resolution_note for finding in findings if finding.resolution_note), None
+        ) if all(finding.status in _CLOSED_STATUSES for finding in findings) else None,
     }
 
 

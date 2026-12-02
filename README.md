@@ -133,6 +133,34 @@ the rules did not flag. Model decisions are cached per claim pair and model, so
 re-running an analysis (or resuming one that timed out) skips pairs already
 compared.
 
+### Source versions
+
+Uploading a file with the same name as an existing source creates a new
+version (an identical file is rejected). Only current versions are analyzed;
+open findings whose evidence came from a replaced version are resolved
+automatically with a note, while confirmed or dismissed findings keep their
+status. `GET /api/projects/{project_id}/sources/{source_id}/changes` lists the
+claims changed, added, and removed compared with the previous version.
+
+### Compliance rules
+
+`POST /api/projects/{project_id}/rules` with `{"text": "Passwords must be at
+least 12 characters.", "severity": "CRITICAL"}` adds a rule. Rules are parsed
+like claims (a rule without a checkable value is rejected with guidance) and
+checked deterministically on every analysis run: a document requiring at
+least 16 characters complies, one allowing 8 does not. Rules can be disabled,
+re-prioritised, or deleted together with their findings.
+
+### Issues, recommendations, and reports
+
+Findings that share claims are grouped into issues
+(`GET /api/projects/{project_id}/finding-groups`) showing how many claims state
+each value, so a single outdated document stands out; `PATCH` on a group sets
+the status of all its findings. Each finding and issue carries a rule-based
+recommendation. `GET /api/projects/{project_id}/report?format=html|markdown|csv|json`
+exports an audit report (optionally filtered with `status=`); the HTML report
+is print-ready for saving as PDF.
+
 ### Background analysis runs
 
 `POST /api/projects/{project_id}/analysis-runs?provider=...` queues a run and

@@ -25,6 +25,9 @@ class DocumentResponse(BaseModel):
     content_hash: str
     created_at: datetime
     page_count: int | None = None
+    source_id: str | None = None
+    version: int = 1
+    superseded: bool = False
 
 
 class ChunkResponse(BaseModel):
@@ -96,6 +99,9 @@ class FindingResponse(BaseModel):
     confidence: float
     explanation: str
     recommendation: str | None = None
+    resolution_note: str | None = None
+    outdated: bool = False
+    """True when either claim comes from a source version that was replaced."""
     status: str
     created_at: datetime
     claim_a: FindingClaimResponse
@@ -137,6 +143,7 @@ class FindingGroupResponse(BaseModel):
     values: list[IssueValueGroup]
     recommendation: str
     finding_ids: list[str]
+    resolution_note: str | None = None
 
 
 _SEVERITY_PATTERN = "^(CRITICAL|HIGH|MEDIUM|LOW|INFO)$"
@@ -164,6 +171,31 @@ class RuleResponse(BaseModel):
     normalized_value: str | None = None
     unit: str | None = None
     key_terms: list[str] | None = None
+
+
+class ClaimChange(BaseModel):
+    claim_id: str
+    text: str
+    value: str
+    page_number: int | None = None
+    section: str | None = None
+
+
+class ChangedClaim(BaseModel):
+    before: ClaimChange
+    after: ClaimChange
+
+
+class SourceChangesResponse(BaseModel):
+    source_id: str
+    filename: str
+    version: int
+    previous_source_id: str | None = None
+    previous_version: int | None = None
+    changed: list[ChangedClaim]
+    added: list[ClaimChange]
+    removed: list[ClaimChange]
+    unchanged_count: int
 
 
 class FindingSummaryResponse(BaseModel):
@@ -211,5 +243,7 @@ class SourceResponse(BaseModel):
     file_size: int
     download_url: str
     created_at: datetime
+    version: int = 1
+    supersedes_id: str | None = None
     documents: list[DocumentResponse]
     ingestion: IngestionStats | None = None

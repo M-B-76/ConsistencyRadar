@@ -134,7 +134,11 @@ def run_analysis(
         .join(Claim.chunk)
         .join(Chunk.document)
         .join(Document.source)
-        .where(Source.project_id == project_id, Source.source_type != RULES_SOURCE_TYPE)
+        .where(
+            Source.project_id == project_id,
+            Source.source_type != RULES_SOURCE_TYPE,
+            Source.superseded_at.is_(None),
+        )
         .order_by(Claim.start_offset)
     ).all()
     progress.update(claim_count=len(claims))
@@ -246,6 +250,7 @@ def run_analysis(
             )
 
     progress.phase("saving_findings")
+    _retire_outdated_findings(session, project_id)
     _save_findings(session, project_id, conflicts)
     progress.finish()
 
@@ -259,6 +264,23 @@ def run_analysis(
 
 def _ordered(first: Claim, second: Claim) -> tuple[Claim, Claim]:
     return (first, second) if first.id <= second.id else (second, first)
+
+
+def _retire_outdated_findings(session: Session, project_id: str) -> None:
+    """Resolve open findings whose evidence comes from a replaced source version."""
+    open_findings = session.scalars(
+        select(Finding).where(Finding.project_id == project_id, Finding.status == "needs_review")
+    )
+    for finding in open_findings:
+        for claim in (finding.claim_a, finding.claim_b):
+            source = claim.chunk.document.source
+            if source.superseded_at is not None:
+                finding.status = "resolved"
+                finding.resolution_note = (
+                    f"Resolved automatically: '{source.filename}' version {source.version} "
+                    "was replaced by a newer version."
+                )
+                break
 
 
 def _save_findings(session: Session, project_id: str, conflicts) -> None:

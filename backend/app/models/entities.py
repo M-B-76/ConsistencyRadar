@@ -31,6 +31,11 @@ class Source(Base):
     mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(nullable=False)
+    # Re-uploading a file with the same name creates a new version and retires
+    # the previous one; only current versions are analyzed.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    supersedes_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    superseded_at: Mapped[datetime | None] = mapped_column(nullable=True)
     project: Mapped[Project] = relationship(back_populates="sources")
     documents: Mapped[list["Document"]] = relationship(
         back_populates="source", cascade="all, delete-orphan"
@@ -111,6 +116,7 @@ class Finding(Base):
     confidence: Mapped[float] = mapped_column(nullable=False)
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     recommendation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_review")
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     claim_a: Mapped[Claim] = relationship(foreign_keys=[claim_a_id])
