@@ -1,4 +1,5 @@
-const apiBase = "http://127.0.0.1:8000";
+// Served by the API at /app: same origin. Served separately (e.g. port 5500): the local API.
+const apiBase = window.location.pathname.startsWith("/app") ? "" : "http://127.0.0.1:8000";
 let projectId = null;
 let allFindings = [];
 let allGroups = [];

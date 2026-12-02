@@ -232,13 +232,27 @@ It reports precision, recall, F1, false-positive rate, per-category results,
 claim extraction coverage, and latency. Saved baselines live in
 `evaluation/benchmarks/`.
 
-To preview the dependency-free dashboard, start the API and serve `frontend/`
-from a local web server:
+The API also serves the dependency-free dashboard: start the API and open
+`http://127.0.0.1:8000/app/`. Interactive API documentation is at
+`http://127.0.0.1:8000/docs`. A `?project=<id>` link opens a project directly,
+and the dashboard reopens the last project you used.
+
+For frontend development the dashboard can still be served separately
+(`python -m http.server 5500 --directory frontend`, then
+`http://127.0.0.1:5500`); `CORS_ORIGINS` (comma-separated) controls which
+separate origins may call the API.
+
+### Docker
 
 ```bash
-python -m http.server 5500 --directory frontend
+docker compose up --build
 ```
 
-Open the dashboard at `http://127.0.0.1:5500`. The API root at
-`http://127.0.0.1:8000/` returns service links; interactive API documentation
-is available at `http://127.0.0.1:8000/docs`.
+This builds `docker/Dockerfile` and serves the dashboard at
+`http://localhost:8000/app/`. The SQLite database and original uploads live in
+the `radar-data` volume (`/data` in the container); back it up with
+`docker run --rm -v consistencyradar_radar-data:/data -v "$PWD":/backup alpine
+tar czf /backup/radar-data.tgz -C /data .`. Set `OLLAMA_BASE_URL`,
+`EMBEDDING_PROVIDER`, and the other variables above in your shell or a `.env`
+file. The port is bound to `127.0.0.1` only; expose it on the network
+deliberately, as the API has no authentication yet.

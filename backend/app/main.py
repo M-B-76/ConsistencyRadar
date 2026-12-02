@@ -1,13 +1,19 @@
 """Consistency Radar API application."""
 
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import ingestion_service, router
 from app.services.llm.health import check_ollama
+
+DEFAULT_FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+DEFAULT_CORS_ORIGINS = "http://127.0.0.1:5500,http://localhost:5500"
 
 
 @asynccontextmanager
@@ -25,21 +31,40 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"],
+    # The dashboard served at /app is same-origin; these cover a separately
+    # served frontend (e.g. `python -m http.server 5500 --directory frontend`).
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
+        if origin.strip()
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.include_router(router)
 
+# Serve the dashboard from the API so a single process is enough to run it.
+_frontend = Path(os.getenv("FRONTEND_PATH", str(DEFAULT_FRONTEND)))
+if (_frontend / "index.html").is_file():
+    app.mount("/app", StaticFiles(directory=_frontend, html=True), name="dashboard")
+
 
 @app.get("/", tags=["system"])
 def root() -> dict[str, str]:
-    """Point users to the API health check and interactive documentation."""
-    return {
+    """Point users to the dashboard, health check, and interactive documentation."""
+    links = {
         "service": "Consistency Radar API",
         "health": "/health",
         "docs": "/docs",
     }
+    if (_frontend / "index.html").is_file():
+        links["dashboard"] = "/app/"
+    return links
+
+
+@app.get("/app", include_in_schema=False)
+def dashboard_redirect() -> RedirectResponse:
+    return RedirectResponse("/app/")
 
 
 @app.get("/health", tags=["system"])

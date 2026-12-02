@@ -203,3 +203,12 @@ def test_projects_can_be_listed_and_reopened() -> None:
     assert listed[0]["id"] == created["id"]  # newest first
     assert fetched.json()["name"] == "Reopen me"
     assert client.get("/api/projects/missing").status_code == 404
+
+
+def test_dashboard_is_served_by_the_api() -> None:
+    assert client.get("/").json()["dashboard"] == "/app/"
+    page = client.get("/app/")
+    assert page.status_code == 200
+    assert "<title>Consistency Radar</title>" in page.text
+    assert client.get("/app/app.js").status_code == 200
+    assert client.get("/app", follow_redirects=False).headers["location"] == "/app/"

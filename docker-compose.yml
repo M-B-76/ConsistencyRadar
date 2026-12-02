@@ -1,0 +1,23 @@
+# Run with:  docker compose up --build
+# Dashboard: http://localhost:8000/app/   API docs: http://localhost:8000/docs
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"   # local machine only; change deliberately to expose on the LAN
+    volumes:
+      - radar-data:/data        # SQLite database and original uploads
+    environment:
+      # Optional LLM / embedding configuration (see README). Values come from
+      # your shell or a .env file next to this compose file.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:7b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+      ANALYSIS_TIMEOUT_SECONDS: ${ANALYSIS_TIMEOUT_SECONDS:-1800}
+    restart: unless-stopped
+
+volumes:
+  radar-data:
