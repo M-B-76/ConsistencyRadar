@@ -230,6 +230,7 @@ def run_analysis(
                         confidence=decision.confidence,
                         explanation=decision.explanation,
                         relationship=decision.relationship_type,
+                        detector=f"llm:{provider}:{model}",
                     )
                 )
             if request_times:
@@ -304,6 +305,7 @@ def _save_findings(session: Session, project_id: str, conflicts) -> None:
                 severity=conflict.severity,
                 confidence=conflict.confidence,
                 explanation=conflict.explanation,
+                detector=getattr(conflict, "detector", "deterministic"),
                 recommendation=recommend_for_pair(
                     finding_type,
                     conflict.claim_a,

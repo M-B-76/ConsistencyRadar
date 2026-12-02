@@ -100,6 +100,7 @@ class FindingResponse(BaseModel):
     explanation: str
     recommendation: str | None = None
     resolution_note: str | None = None
+    detector: str | None = None
     outdated: bool = False
     """True when either claim comes from a source version that was replaced."""
     status: str

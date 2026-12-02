@@ -384,6 +384,24 @@ def project_report(
     return Response(content=body, media_type=media_type, headers=headers)
 
 
+@router.get("/projects/{project_id}/quality", tags=["analysis"])
+def project_quality(project_id: str) -> dict:
+    """Detection precision measured from confirmed and dismissed findings."""
+    try:
+        return ingestion_service.quality(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get("/quality", tags=["analysis"])
+def overall_quality() -> dict:
+    """Detection precision across all projects."""
+    return ingestion_service.quality()
+
+
 @router.get(
     "/projects/{project_id}/finding-groups",
     response_model=list[FindingGroupResponse],

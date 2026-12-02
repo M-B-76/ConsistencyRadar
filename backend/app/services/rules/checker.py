@@ -28,6 +28,7 @@ class RuleViolation:
     confidence: float
     explanation: str
     finding_type: str = "compliance_violation"
+    detector: str = "rule"
 
 
 def find_violations(rule_claim: Claim, severity: str, claims: list[Claim]) -> list[RuleViolation]:

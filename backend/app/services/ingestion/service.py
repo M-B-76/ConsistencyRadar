@@ -26,6 +26,7 @@ from app.models.schemas import (
 )
 from app.services.claims.extractor import extract_claims
 from app.services.findings.grouping import group_findings
+from app.services.findings.quality import detector_of, quality_report
 from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
 from app.services.reports.builder import build_report, report_data
@@ -538,6 +539,16 @@ class IngestionService:
         )
         return build_report(data, report_format)
 
+    def quality(self, project_id: str | None = None) -> dict:
+        """Precision from reviewer decisions, for one project or across all projects."""
+        with self._session_factory() as session:
+            statement = select(Finding)
+            if project_id is not None:
+                if session.get(Project, project_id) is None:
+                    raise KeyError(project_id)
+                statement = statement.where(Finding.project_id == project_id)
+            return quality_report(session.scalars(statement).all())
+
     def finding_groups(self, project_id: str) -> list[FindingGroupResponse]:
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
@@ -670,6 +681,7 @@ class IngestionService:
             recommendation=finding.recommendation
             or recommend_for_pair(finding.finding_type, finding.claim_a, finding.claim_b),
             resolution_note=finding.resolution_note,
+            detector=detector_of(finding),
             outdated=any(
                 claim.chunk.document.source.superseded_at is not None
                 for claim in (finding.claim_a, finding.claim_b)

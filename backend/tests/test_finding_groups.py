@@ -109,3 +109,27 @@ def test_two_rules_recommend_choosing_an_authority(service) -> None:
 
     assert "authoritative" in finding.recommendation
     assert "without a clear majority" in group.recommendation
+
+
+def test_quality_report_measures_precision_from_reviews(service) -> None:
+    documents = {f"p{index}.md": "User data is retained for 30 days." for index in range(3)}
+    documents["x.md"] = "User data is retained for 90 days.\n\nMinimum password length = 8"
+    project = _analyzed_project(service, documents)
+    service.create_rule(project.id, "Passwords must be at least 12 characters.")
+    service.analyze(project.id)
+    findings = service.list_findings(project.id)
+    contradictions = [f for f in findings if f.finding_type == "contradiction"]
+    rule_finding = next(f for f in findings if f.finding_type == "compliance_violation")
+    service.update_finding_status(project.id, contradictions[0].id, "confirmed")
+    service.update_finding_status(project.id, contradictions[1].id, "dismissed")
+
+    report = service.quality(project.id)
+
+    assert {f.detector for f in findings} == {"deterministic", "rule"}
+    assert rule_finding.detector == "rule"
+    deterministic = report["by_detector"]["deterministic"]
+    assert (deterministic["confirmed"], deterministic["dismissed"]) == (1, 1)
+    assert deterministic["precision"] == 0.5
+    assert report["by_detector"]["rule"]["precision"] is None  # not reviewed yet
+    assert set(report["by_value_kind"]) == {"duration", "number"}
+    assert service.quality()["overall"]["findings"] >= len(findings)
