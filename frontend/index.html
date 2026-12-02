@@ -22,6 +22,10 @@
             <button type="submit">Create project</button>
           </div>
         </form>
+        <div class="project-picker">
+          <label for="project-select">Or open an existing project</label>
+          <select id="project-select"></select>
+        </div>
         <p id="project-id" class="muted">No project selected.</p>
       </section>
 
@@ -41,6 +45,29 @@
           <h3>Uploaded sources</h3>
           <div id="sources-list" class="source-list"></div>
         </div>
+      </section>
+
+      <section class="panel" id="rules-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">COMPLIANCE RULES</p>
+            <h2>Rules to check</h2>
+          </div>
+        </div>
+        <form id="rule-form" class="rule-form">
+          <label for="rule-text">One rule per line, each with a value (e.g. "Passwords must be at least 12 characters")</label>
+          <textarea id="rule-text" rows="3" maxlength="5000" required placeholder="Passwords must be at least 12 characters.&#10;Personal data must not be retained for more than 30 days."></textarea>
+          <div class="form-row">
+            <select id="rule-severity" aria-label="Rule severity">
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH" selected>High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+            <button type="submit">Add rules</button>
+          </div>
+        </form>
+        <div id="rules-list" class="rules-list"></div>
       </section>
 
       <section class="metrics" id="metrics" hidden>

@@ -115,6 +115,21 @@ class Finding(Base):
     claim_b: Mapped[Claim] = relationship(foreign_keys=[claim_b_id])
 
 
+class Rule(Base):
+    """An explicit compliance rule, stored as a claim in the project's rules source."""
+
+    __tablename__ = "rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
+    claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="HIGH")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(nullable=False)
+    claim: Mapped[Claim] = relationship()
+
+
 class AnalysisRun(Base):
     __tablename__ = "analysis_runs"
 

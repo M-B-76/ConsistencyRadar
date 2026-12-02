@@ -34,12 +34,89 @@ async function refreshDashboard() {
   $("medium").textContent = summary.by_severity.MEDIUM || 0;
   $("needs-review").textContent = summary.by_status.needs_review || 0;
   $("resolved").textContent = summary.by_status.resolved || 0;
-  [allFindings, allGroups] = await Promise.all([
+  let rules;
+  [allFindings, allGroups, rules] = await Promise.all([
     request(`/api/projects/${projectId}/findings`),
     request(`/api/projects/${projectId}/finding-groups`),
+    request(`/api/projects/${projectId}/rules`),
   ]);
+  renderRules(rules);
   renderFindings();
 }
+
+const BOUND_LABELS = {min: "at least", max: "at most", exact: "exactly"};
+
+function renderRules(rules) {
+  const list = $("rules-list");
+  if (!rules.length) {
+    list.innerHTML = '<p class="empty">No rules yet. Rules are checked on every analysis run.</p>';
+    return;
+  }
+  list.replaceChildren(...rules.map((rule) => {
+    const item = document.createElement("div");
+    item.className = `rule${rule.enabled ? "" : " disabled"}`;
+    const topic = (rule.key_terms || []).join(" ");
+    item.innerHTML = `
+      <div>
+        <p class="rule-text">${escapeHtml(rule.text)}</p>
+        <p class="muted">Checks: ${escapeHtml(topic)} · ${BOUND_LABELS[rule.bound] || ""} ${escapeHtml(rule.value)} · ${escapeHtml(rule.severity)}</p>
+      </div>
+      <div class="rule-actions">
+        <label><input type="checkbox" ${rule.enabled ? "checked" : ""} /> Enabled</label>
+        <button type="button" class="link-button">Delete</button>
+      </div>`;
+    item.querySelector("input").addEventListener("change", (event) => updateRule(rule.id, {enabled: event.target.checked}));
+    item.querySelector("button").addEventListener("click", () => deleteRule(rule.id));
+    return item;
+  }));
+}
+
+async function updateRule(ruleId, changes) {
+  try {
+    await request(`/api/projects/${projectId}/rules/${ruleId}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(changes),
+    });
+    showMessage("Rule updated. Run the analysis again to apply it.");
+    await refreshDashboard();
+  } catch (error) { showMessage(error.message); }
+}
+
+async function deleteRule(ruleId) {
+  try {
+    await request(`/api/projects/${projectId}/rules/${ruleId}`, {method: "DELETE"});
+    showMessage("Rule and its findings deleted.");
+    await refreshDashboard();
+  } catch (error) { showMessage(error.message); }
+}
+
+$("rule-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const lines = $("rule-text").value.split("\n").map((line) => line.trim()).filter(Boolean);
+  const severity = $("rule-severity").value;
+  const rejectedLines = [];
+  const reasons = [];
+  for (const text of lines) {
+    try {
+      await request(`/api/projects/${projectId}/rules`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text, severity}),
+      });
+    } catch (error) {
+      rejectedLines.push(text);
+      reasons.push(`"${text}": ${error.message}`);
+    }
+  }
+  // Keep rejected rules in the box so they can be rephrased.
+  $("rule-text").value = rejectedLines.join("\n");
+  await refreshDashboard();
+  const added = lines.length - rejectedLines.length;
+  showMessage(rejectedLines.length
+    ? `${added} rule(s) added. Not added: ${reasons.join(" ")}`
+    : `${added} rule(s) added. Run the analysis to check them.`);
+});
 
 function renderFindings() {
   const severity = $("severity-filter").value;
@@ -187,15 +264,54 @@ $("project-form").addEventListener("submit", async (event) => {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({name: $("project-name").value.trim()}),
     });
-    projectId = project.id;
-    $("project-id").textContent = `Project: ${project.name}`;
-    $("workspace").hidden = false;
-    $("metrics").hidden = false;
-    $("analysis-panel").hidden = false;
+    $("project-name").value = "";
+    await loadProjectList(project.id);
+    await openProject(project);
     showMessage("Project created.");
-    await refreshDashboard();
   } catch (error) { showMessage(error.message); }
 });
+
+const LAST_PROJECT_KEY = "consistency-radar:last-project";
+
+async function openProject(project) {
+  projectId = project.id;
+  $("project-id").textContent = `Project: ${project.name}`;
+  $("project-select").value = project.id;
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel"]) $(id).hidden = false;
+  try { localStorage.setItem(LAST_PROJECT_KEY, project.id); } catch { /* storage unavailable */ }
+  await refreshDashboard();
+}
+
+async function loadProjectList(selectedId) {
+  const projects = await request("/api/projects");
+  const select = $("project-select");
+  select.replaceChildren(new Option(projects.length ? "Open a project…" : "No projects yet", ""));
+  for (const project of projects) select.append(new Option(project.name, project.id));
+  select.value = selectedId || "";
+  return projects;
+}
+
+$("project-select").addEventListener("change", async (event) => {
+  if (!event.target.value) return;
+  try {
+    await openProject(await request(`/api/projects/${event.target.value}`));
+  } catch (error) { showMessage(error.message); }
+});
+
+(async () => {
+  try {
+    const projects = await loadProjectList();
+    // A ?project=<id> link opens that project; otherwise reopen the last one.
+    let lastId = new URLSearchParams(window.location.search).get("project");
+    if (!lastId) {
+      try { lastId = localStorage.getItem(LAST_PROJECT_KEY); } catch { /* storage unavailable */ }
+    }
+    const last = projects.find((project) => project.id === lastId);
+    if (last) await openProject(last);
+  } catch (error) {
+    $("project-id").textContent = `API not reachable at ${apiBase}: ${error.message}`;
+  }
+})();
 
 $("upload-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -248,7 +364,8 @@ $("analyze").addEventListener("click", async () => {
 const PHASE_LABELS = {
   queued: "Queued",
   loading_claims: "Loading claims",
-  deterministic: "Rule-based comparison",
+  deterministic: "Comparing values",
+  compliance: "Checking compliance rules",
   retrieval: "Finding similar claims",
   semantic: "Comparing with the model",
   saving_findings: "Saving findings",

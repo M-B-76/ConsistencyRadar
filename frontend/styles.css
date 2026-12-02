@@ -60,6 +60,21 @@ select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; col
 .recommendation { background: rgba(88, 166, 255, 0.08); border-radius: 8px; font-size: 0.9rem; padding: 10px 12px; }
 .recommendation span { color: #58a6ff; display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 4px; text-transform: uppercase; }
 .link-button { background: transparent !important; color: #58a6ff; }
+.project-picker { margin-top: 16px; }
+.project-picker select { min-width: 260px; }
+.setup #project-id { margin: 14px 0 0; }
+.rule-form { display: grid; gap: 10px; margin-top: 18px; }
+.rule-form label { margin-bottom: 0; }
+textarea { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; color: #e6edf3; font: inherit; padding: 12px; resize: vertical; width: 100%; }
+.rule-form .form-row { justify-content: flex-end; }
+.rules-list { display: grid; gap: 8px; margin-top: 18px; }
+.rule { align-items: center; background: #0d1117; border-radius: 8px; display: flex; gap: 12px; justify-content: space-between; padding: 10px 12px; }
+.rule.disabled { opacity: 0.55; }
+.rule p { margin: 0; }
+.rule .muted { font-size: 0.8rem; margin-top: 4px; }
+.rule-actions { align-items: center; display: flex; gap: 12px; white-space: nowrap; }
+.rule-actions label { align-items: center; display: flex; gap: 6px; margin: 0; }
+.rule-actions input { width: auto; }
 .group-findings { border-top: 1px solid #30363d; margin-top: 14px; padding-top: 14px; }
 .filters select { display: block; margin-top: 6px; min-width: 150px; }
 .filters .muted { font-size: 0.82rem; padding-bottom: 8px; }
@@ -83,4 +98,5 @@ select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; col
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .evidence { grid-template-columns: 1fr; }
   .source { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .rule { align-items: flex-start; flex-direction: column; }
 }

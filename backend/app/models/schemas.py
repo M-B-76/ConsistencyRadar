@@ -134,6 +134,33 @@ class FindingGroupResponse(BaseModel):
     finding_ids: list[str]
 
 
+_SEVERITY_PATTERN = "^(CRITICAL|HIGH|MEDIUM|LOW|INFO)$"
+
+
+class RuleCreate(BaseModel):
+    text: str = Field(min_length=3, max_length=500)
+    severity: str = Field(default="HIGH", pattern=_SEVERITY_PATTERN)
+
+
+class RuleUpdate(BaseModel):
+    enabled: bool | None = None
+    severity: str | None = Field(default=None, pattern=_SEVERITY_PATTERN)
+
+
+class RuleResponse(BaseModel):
+    id: str
+    text: str
+    severity: str
+    enabled: bool
+    created_at: datetime
+    value: str
+    bound: str | None = None
+    dimension: str | None = None
+    normalized_value: str | None = None
+    unit: str | None = None
+    key_terms: list[str] | None = None
+
+
 class FindingSummaryResponse(BaseModel):
     total: int
     by_severity: dict[str, int]

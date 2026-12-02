@@ -51,7 +51,7 @@ def test_one_drifting_value_is_one_issue_with_a_majority(service) -> None:
     assert issue.values[1].filenames == ["old-faq.md"]
     assert "4 claims state '30 days'" in issue.recommendation
     assert "old-faq.md" in issue.recommendation
-    assert set(issue.title.split()) == {"data", "retain", "user"}
+    assert issue.title == "User data is retained for …"
 
 
 def test_unrelated_conflicts_are_separate_issues(service) -> None:

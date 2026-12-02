@@ -193,12 +193,12 @@ def _explanation(first: Claim, a: _Structure, second: Claim, b: _Structure) -> s
     return description
 
 
-# Normative claims state what must be true; a conflict between two of them means
-# the sources cannot both be followed, so it is the most important to review.
 def _unit_words(value: str) -> str:
     return re.sub(r"[\d.,\s]+", "", value.lower())
 
 
+# Normative claims state what must be true; a conflict between two of them means
+# the sources cannot both be followed, so it is the most important to review.
 _NORMATIVE_CATEGORIES = {"requirement", "policy"}
 
 
@@ -211,3 +211,15 @@ def _severity(first_category: str, second_category: str) -> tuple[str, float]:
     if first_category in _NORMATIVE_CATEGORIES:
         return "HIGH", 1.0
     return "MEDIUM", 1.0
+
+
+def describe_structure(structure: _Structure) -> str:
+    """Human-readable value with its bound, e.g. "at least '12 characters'"."""
+    return f"{_BOUND_PHRASES[structure.bound]}'{structure.written}'"
+
+
+# Building blocks shared with the compliance rule checker.
+structure_of = _structure
+same_attribute = _same_attribute
+comparable_dimensions = _comparable
+sortable_value = _sortable

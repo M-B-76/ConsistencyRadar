@@ -9,7 +9,7 @@ from uuid import uuid4
 from fastapi import UploadFile
 from sqlalchemy import select
 from app.core.database import create_session_factory, initialize_database
-from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Source
+from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
 from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
@@ -20,11 +20,13 @@ from app.models.schemas import (
     AnalysisRunResponse,
     IngestionStats,
     ProjectResponse,
+    RuleResponse,
     SourceResponse,
 )
 from app.services.claims.extractor import extract_claims
 from app.services.findings.grouping import group_findings
 from app.services.findings.recommendations import recommend_for_pair
+from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
 from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -76,6 +78,20 @@ class IngestionService:
         with self._session_factory() as session:
             session.add(project)
             session.commit()
+            return self._project_response(project)
+
+    def list_projects(self) -> list[ProjectResponse]:
+        with self._session_factory() as session:
+            projects = session.scalars(
+                select(Project).order_by(Project.created_at.desc(), Project.id)
+            ).all()
+            return [self._project_response(project) for project in projects]
+
+    def get_project(self, project_id: str) -> ProjectResponse:
+        with self._session_factory() as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise KeyError(project_id)
             return self._project_response(project)
 
     async def ingest(self, project_id: str, upload: UploadFile) -> SourceResponse:
@@ -208,7 +224,10 @@ class IngestionService:
                 _paginate(
                     select(Document)
                     .join(Document.source)
-                    .where(Source.project_id == project_id)
+                    .where(
+                        Source.project_id == project_id,
+                        Source.source_type != RULES_SOURCE_TYPE,
+                    )
                     .order_by(Document.created_at, Document.id),
                     limit,
                     offset,
@@ -386,6 +405,67 @@ class IngestionService:
             session.commit()
             session.refresh(finding)
             return self._finding_response(finding)
+
+    def create_rule(self, project_id: str, text: str, severity: str = "HIGH") -> RuleResponse:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            rule = create_rule(
+                session, self._storage, self._embedding_provider, project_id, text, severity
+            )
+            session.commit()
+            return self._rule_response(rule)
+
+    def list_rules(self, project_id: str) -> list[RuleResponse]:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            rules = session.scalars(
+                select(Rule).where(Rule.project_id == project_id).order_by(Rule.created_at, Rule.id)
+            ).all()
+            return [self._rule_response(rule) for rule in rules]
+
+    def update_rule(
+        self, project_id: str, rule_id: str, enabled: bool | None, severity: str | None
+    ) -> RuleResponse:
+        with self._session_factory() as session:
+            rule = self._get_rule(session, project_id, rule_id)
+            if enabled is not None:
+                rule.enabled = enabled
+            if severity is not None:
+                rule.severity = severity
+            session.commit()
+            return self._rule_response(rule)
+
+    def delete_rule(self, project_id: str, rule_id: str) -> int:
+        with self._session_factory() as session:
+            removed = delete_rule(session, self._get_rule(session, project_id, rule_id))
+            session.commit()
+            return removed
+
+    @staticmethod
+    def _get_rule(session, project_id: str, rule_id: str) -> Rule:
+        rule = session.scalar(select(Rule).where(Rule.id == rule_id, Rule.project_id == project_id))
+        if rule is None:
+            raise KeyError(rule_id)
+        return rule
+
+    @staticmethod
+    def _rule_response(rule: Rule) -> RuleResponse:
+        claim = rule.claim
+        return RuleResponse(
+            id=rule.id,
+            text=rule.text,
+            severity=rule.severity,
+            enabled=rule.enabled,
+            created_at=rule.created_at,
+            value=claim.value,
+            bound=claim.bound,
+            dimension=claim.dimension,
+            normalized_value=claim.normalized_value,
+            unit=claim.unit,
+            key_terms=claim.key_terms,
+        )
 
     def finding_groups(self, project_id: str) -> list[FindingGroupResponse]:
         with self._session_factory() as session:

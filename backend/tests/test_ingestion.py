@@ -192,3 +192,14 @@ def test_overlapping_chunks_do_not_duplicate_claims(tmp_path) -> None:
     assert [claim.text for claim in claims] == sentences
     for claim in claims:
         assert text[claim.start_offset : claim.end_offset] == claim.text
+
+
+def test_projects_can_be_listed_and_reopened() -> None:
+    created = client.post("/api/projects", json={"name": "Reopen me"}).json()
+
+    listed = client.get("/api/projects").json()
+    fetched = client.get(f"/api/projects/{created['id']}")
+
+    assert listed[0]["id"] == created["id"]  # newest first
+    assert fetched.json()["name"] == "Reopen me"
+    assert client.get("/api/projects/missing").status_code == 404

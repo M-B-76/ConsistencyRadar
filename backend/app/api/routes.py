@@ -14,6 +14,9 @@ from app.models.schemas import (
     AnalysisRunResponse,
     ProjectCreate,
     ProjectResponse,
+    RuleCreate,
+    RuleResponse,
+    RuleUpdate,
     SearchResultResponse,
     SourceResponse,
 )
@@ -31,6 +34,23 @@ ingestion_service = IngestionService()
 )
 def create_project(payload: ProjectCreate) -> ProjectResponse:
     return ingestion_service.create_project(payload.name)
+
+
+@router.get("/projects", response_model=list[ProjectResponse], tags=["projects"])
+def list_projects() -> list[ProjectResponse]:
+    """All projects, newest first."""
+    return ingestion_service.list_projects()
+
+
+@router.get("/projects/{project_id}", response_model=ProjectResponse, tags=["projects"])
+def get_project(project_id: str) -> ProjectResponse:
+    try:
+        return ingestion_service.get_project(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
 
 
 @router.post(
@@ -238,6 +258,72 @@ def update_finding_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or finding was not found.",
         )
+
+
+@router.post(
+    "/projects/{project_id}/rules",
+    response_model=RuleResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["rules"],
+)
+def create_rule(project_id: str, payload: RuleCreate) -> RuleResponse:
+    """Add a compliance rule, e.g. "Passwords must be at least 12 characters"."""
+    try:
+        return ingestion_service.create_rule(project_id, payload.text, payload.severity)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/rules",
+    response_model=list[RuleResponse],
+    tags=["rules"],
+)
+def list_rules(project_id: str) -> list[RuleResponse]:
+    try:
+        return ingestion_service.list_rules(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.patch(
+    "/projects/{project_id}/rules/{rule_id}",
+    response_model=RuleResponse,
+    tags=["rules"],
+)
+def update_rule(project_id: str, rule_id: str, payload: RuleUpdate) -> RuleResponse:
+    try:
+        return ingestion_service.update_rule(project_id, rule_id, payload.enabled, payload.severity)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or rule was not found.",
+        )
+
+
+@router.delete(
+    "/projects/{project_id}/rules/{rule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["rules"],
+)
+def delete_rule(project_id: str, rule_id: str) -> Response:
+    """Delete a rule together with the compliance findings it produced."""
+    try:
+        ingestion_service.delete_rule(project_id, rule_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or rule was not found.",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

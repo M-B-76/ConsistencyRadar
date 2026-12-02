@@ -4,6 +4,7 @@ Phases:
 
 1. ``loading_claims``      read the project's claims
 2. ``deterministic``       rule-based comparison of normalized claims
+   ``compliance``          check claims against the project's enabled rules
 3. ``retrieval``           (LLM providers) find semantically similar claim pairs
 4. ``semantic``            (LLM providers) ask the model about each pair
 5. ``saving_findings``     persist new findings
@@ -29,11 +30,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.http_errors import timeout_from_environment
-from app.models.entities import AnalysisRun, Chunk, Claim, Document, Finding, PairComparison, Source
+from app.models.entities import (
+    AnalysisRun, Chunk, Claim, Document, Finding, PairComparison, Rule, Source,
+)
 from app.services.analysis.candidates import retrieve_candidate_pairs
 from app.services.analysis.comparator import compare_claims
 from app.services.analysis.semantic import compare_with_llm
 from app.services.findings.recommendations import recommend_for_pair
+from app.services.rules.checker import find_violations
+from app.services.rules.store import RULES_SOURCE_TYPE
 from app.services.llm.provider import LLMProvider
 
 PROVIDERS = ("deterministic", "azure", "ollama")
@@ -129,13 +134,22 @@ def run_analysis(
         .join(Claim.chunk)
         .join(Chunk.document)
         .join(Document.source)
-        .where(Source.project_id == project_id)
+        .where(Source.project_id == project_id, Source.source_type != RULES_SOURCE_TYPE)
         .order_by(Claim.start_offset)
     ).all()
     progress.update(claim_count=len(claims))
 
     progress.phase("deterministic")
     conflicts = compare_claims(claims)
+
+    rules = session.scalars(
+        select(Rule).where(Rule.project_id == project_id, Rule.enabled.is_(True))
+    ).all()
+    if rules:
+        progress.phase("compliance", total=len(rules))
+        for index, rule in enumerate(rules, start=1):
+            conflicts.extend(find_violations(rule.claim, rule.severity, claims))
+            progress.update(progress_current=index)
 
     timed_out = False
     if provider != "deterministic":

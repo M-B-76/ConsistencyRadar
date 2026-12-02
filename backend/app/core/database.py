@@ -31,6 +31,7 @@ def initialize_database(session_factory: sessionmaker[Session]) -> None:
         Finding,
         PairComparison,
         Project,
+        Rule,
         Source,
     )  # noqa: F401
 

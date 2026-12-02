@@ -82,7 +82,7 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
     has_rule = any(finding.finding_type == "compliance_violation" for finding in findings)
     return {
         "id": f"issue-{root}",
-        "title": _title(claims.values()),
+        "title": _title(claims, value_groups),
         "severity": severity,
         "status": next(iter(statuses)) if len(statuses) == 1 else "mixed",
         "status_counts": dict(statuses),
@@ -96,13 +96,14 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
     }
 
 
-def _title(claims) -> str:
-    """Name the issue by the key terms most of its claims share."""
-    counts = Counter(term for claim in claims for term in set(claim.key_terms or ()))
-    if counts:
-        needed = max(1, len(list(claims)) // 2)
-        common = [term for term, count in counts.most_common() if count >= needed][:4]
-        if common:
-            return " ".join(sorted(common))
-    first = next(iter(claims))
-    return first.subject or first.text[:60]
+def _title(claims: dict, value_groups: list[dict]) -> str:
+    """Name the issue after a representative claim with its value blanked out.
+
+    "User data is retained for 30 days." becomes "User data is retained for …",
+    which reads better than stemmed key terms and does not favour either value.
+    """
+    representative = claims[value_groups[0]["claims"][0]["id"]]
+    text = representative.text.strip().rstrip(".")
+    if representative.value and representative.value in text:
+        text = text.replace(representative.value, "…", 1)
+    return text if len(text) <= 90 else text[:87].rstrip() + "…"
