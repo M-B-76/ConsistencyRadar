@@ -73,7 +73,13 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
         if filename not in group["filenames"]:
             group["filenames"].append(filename)
         group["claims"].append(
-            {"id": claim.id, "text": claim.text, "filename": filename, "page_number": claim.page_number}
+            {
+                "id": claim.id,
+                "text": claim.text,
+                "filename": filename,
+                "page_number": claim.page_number,
+                "section": claim.section,
+            }
         )
     value_groups = sorted(by_value.values(), key=lambda group: -group["claim_count"])
 

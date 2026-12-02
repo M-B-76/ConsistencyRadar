@@ -246,7 +246,8 @@ async function updateFindingStatus(findingId) {
 }
 
 function renderClaim(label, claim) {
-  const page = claim.page_number ? ` · page ${claim.page_number}` : "";
+  const page = (claim.page_number ? ` · page ${claim.page_number}` : "")
+    + (claim.section ? ` · § ${escapeHtml(claim.section)}` : "");
   return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}${page}</small><p>${escapeHtml(claim.text)}</p><a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Open original: ${escapeHtml(claim.filename)}</a></div>`;
 }
 

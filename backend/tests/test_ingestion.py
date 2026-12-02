@@ -132,7 +132,7 @@ def test_upload_rejects_unsupported_files() -> None:
 
     response = client.post(
         f"/api/projects/{project_id}/sources",
-        files={"file": ("policy.docx", b"content", "application/octet-stream")},
+        files={"file": ("policy.exe", b"content", "application/octet-stream")},
     )
 
     assert response.status_code == 400

@@ -159,6 +159,7 @@ class IngestionService:
                     start_offset=chunk.start_offset,
                     end_offset=chunk.end_offset,
                     page_number=parsed.page_at(chunk.start_offset),
+                    section=parsed.section_at(chunk.start_offset),
                     embedding=chunk_vector,
                     embedding_model=model_name,
                 )
@@ -169,6 +170,7 @@ class IngestionService:
                         start_offset=candidate.start_offset,
                         end_offset=candidate.end_offset,
                         page_number=parsed.page_at(candidate.start_offset),
+                        section=parsed.section_at(candidate.start_offset),
                         embedding=next(vectors),
                         embedding_model=model_name,
                     )
@@ -536,6 +538,7 @@ class IngestionService:
                     "start_offset": chunk.start_offset,
                     "end_offset": chunk.end_offset,
                     "page_number": chunk.page_number,
+                    "section": chunk.section,
                     "score": cosine_similarity(query_embedding, chunk.embedding or []),
                     "filename": chunk.document.filename,
                 }
@@ -606,6 +609,7 @@ class IngestionService:
             "end_offset": claim.end_offset,
             "confidence": claim.confidence,
             "page_number": claim.page_number,
+            "section": claim.section,
             "unit": claim.unit,
             "normalized_value": claim.normalized_value,
             "value_kind": claim.value_kind,

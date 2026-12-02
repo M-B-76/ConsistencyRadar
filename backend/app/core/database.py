@@ -59,6 +59,7 @@ def _migrate_sqlite_schema(engine) -> None:
             "embedding": "JSON",
             "embedding_model": "TEXT",
             "page_number": "INTEGER",
+            "section": "TEXT",
             "unit": "TEXT",
             "normalized_value": "TEXT",
             "value_kind": "TEXT",
@@ -90,6 +91,8 @@ def _migrate_sqlite_schema(engine) -> None:
         chunk_columns = {column["name"] for column in inspect(engine).get_columns("chunks")}
         if "page_number" not in chunk_columns:
             connection.execute(text("ALTER TABLE chunks ADD COLUMN page_number INTEGER"))
+        if "section" not in chunk_columns:
+            connection.execute(text("ALTER TABLE chunks ADD COLUMN section TEXT"))
 
 
 def get_session(session_factory: sessionmaker[Session]) -> Generator[Session, None, None]:

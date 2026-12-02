@@ -35,6 +35,7 @@ class ChunkResponse(BaseModel):
     start_offset: int
     end_offset: int
     page_number: int | None = None
+    section: str | None = None
 
 
 class SearchResultResponse(ChunkResponse):
@@ -54,6 +55,7 @@ class ClaimResponse(BaseModel):
     end_offset: int
     confidence: float
     page_number: int | None = None
+    section: str | None = None
     unit: str | None = None
     normalized_value: str | None = None
     value_kind: str | None = None
@@ -73,6 +75,7 @@ class FindingClaimResponse(BaseModel):
     end_offset: int
     confidence: float
     page_number: int | None = None
+    section: str | None = None
     unit: str | None = None
     normalized_value: str | None = None
     value_kind: str | None = None
@@ -108,6 +111,7 @@ class IssueClaim(BaseModel):
     text: str
     filename: str
     page_number: int | None = None
+    section: str | None = None
 
 
 class IssueValueGroup(BaseModel):

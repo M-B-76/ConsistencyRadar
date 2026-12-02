@@ -1,15 +1,32 @@
-"""Source parsers used by the initial ingestion pipeline."""
+"""Source parsers used by the ingestion pipeline.
+
+Every parser returns plain text plus provenance metadata that maps text
+offsets back to the source: PDF page boundaries and section headings
+(Markdown ``#`` headings, HTML ``<h1>``-``<h6>``, DOCX heading styles).
+"""
 
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import PurePath
+import re
+from xml.etree import ElementTree
+import zipfile
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 
-SUPPORTED_TYPES = {".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".pdf": "pdf"}
+SUPPORTED_TYPES = {
+    ".txt": "txt",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".pdf": "pdf",
+    ".docx": "docx",
+    ".html": "html",
+    ".htm": "html",
+}
 
 
 @dataclass(frozen=True)
@@ -18,6 +35,8 @@ class ParsedDocument:
     page_count: int | None = None
     page_offsets: list[int] = field(default_factory=list)
     """Start offset of each page in ``content`` (PDF only, 1 entry per page)."""
+    section_offsets: list[tuple[int, str]] = field(default_factory=list)
+    """(start offset, heading) for each section, in document order."""
 
     def page_at(self, offset: int) -> int | None:
         """Return the 1-based page containing ``offset``, or None for unpaged sources."""
@@ -25,30 +44,239 @@ class ParsedDocument:
             return None
         return max(bisect_right(self.page_offsets, offset), 1)
 
+    def section_at(self, offset: int) -> str | None:
+        """Return the heading of the section containing ``offset``, if any."""
+        starts = [start for start, _heading in self.section_offsets]
+        index = bisect_right(starts, offset) - 1
+        return self.section_offsets[index][1] if index >= 0 else None
+
 
 def parse_source(filename: str, content: bytes) -> ParsedDocument:
-    """Parse a supported source while preserving PDF page count."""
+    """Parse a supported source into text with page and section provenance."""
     extension = PurePath(filename).suffix.lower()
     source_type = SUPPORTED_TYPES.get(extension)
     if source_type is None:
         supported = ", ".join(sorted(SUPPORTED_TYPES))
         raise ValueError(f"Unsupported file type '{extension or 'unknown'}'. Supported: {supported}.")
 
-    if source_type in {"txt", "markdown"}:
-        try:
-            return ParsedDocument(content.decode("utf-8"))
-        except UnicodeDecodeError as error:
-            raise ValueError("Text files must use UTF-8 encoding.") from error
+    if source_type == "txt":
+        return ParsedDocument(_decode_text(content))
+    if source_type == "markdown":
+        return _parse_markdown(_decode_text(content))
+    if source_type == "html":
+        return _parse_html(_decode_text(content))
+    if source_type == "docx":
+        return _parse_docx(content)
+    return _parse_pdf(content)
 
+
+def _decode_text(content: bytes) -> str:
+    """UTF-8 (with or without BOM), falling back to Windows-1252 for legacy files."""
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return content.decode("cp1252")
+        except UnicodeDecodeError as error:
+            raise ValueError("Text files must use UTF-8 or Windows-1252 encoding.") from error
+
+
+_MARKDOWN_HEADING = re.compile(r"^#{1,6}[ \t]+(.+?)[ \t#]*$", re.MULTILINE)
+
+
+def _parse_markdown(text: str) -> ParsedDocument:
+    sections = [(match.start(), match.group(1).strip()) for match in _MARKDOWN_HEADING.finditer(text)]
+    return ParsedDocument(text, section_offsets=sections)
+
+
+def _parse_pdf(content: bytes) -> ParsedDocument:
     try:
         reader = PdfReader(BytesIO(content))
-    except PdfReadError as error:
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except (PdfReadError, ValueError, KeyError) as error:
         raise ValueError("The PDF could not be parsed.") from error
 
-    pages = [page.extract_text() or "" for page in reader.pages]
     offsets: list[int] = []
     position = 0
     for page_text in pages:
         offsets.append(position)
         position += len(page_text) + 2  # account for the "\n\n" page separator
-    return ParsedDocument("\n\n".join(pages), len(reader.pages), offsets)
+    return ParsedDocument("\n\n".join(pages), len(pages), offsets)
+
+
+class _TextBuilder:
+    """Accumulates blocks of text separated by blank lines, tracking headings."""
+
+    def __init__(self) -> None:
+        self.parts: list[str] = []
+        self.length = 0
+        self.sections: list[tuple[int, str]] = []
+
+    def add_block(self, text: str, heading: bool = False) -> None:
+        text = " ".join(text.split())
+        if not text:
+            return
+        if self.parts:
+            self.parts.append("\n\n")
+            self.length += 2
+        if heading:
+            self.sections.append((self.length, text))
+        self.parts.append(text)
+        self.length += len(text)
+
+    def add_lines(self, lines: list[str]) -> None:
+        """A block whose line breaks are meaningful (table rows)."""
+        lines = [" ".join(line.split()) for line in lines]
+        lines = [line for line in lines if line.strip(" |")]
+        if lines:
+            if self.parts:
+                self.parts.append("\n\n")
+                self.length += 2
+            block = "\n".join(lines)
+            self.parts.append(block)
+            self.length += len(block)
+
+    def build(self, **extra) -> ParsedDocument:
+        return ParsedDocument("".join(self.parts), section_offsets=self.sections, **extra)
+
+
+class _HTMLTextExtractor(HTMLParser):
+    _BLOCKS = {
+        "p", "div", "li", "dt", "dd", "blockquote", "pre", "section", "article",
+        "header", "footer", "main", "aside", "figcaption", "caption", "br", "hr",
+        "ul", "ol", "dl", "table", "form", "address", "body",
+    }
+    _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+    _SKIPPED = {"script", "style", "noscript", "template", "svg", "head", "nav"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.builder = _TextBuilder()
+        self._buffer: list[str] = []
+        self._skip_depth = 0
+        self._heading = False
+        self._rows: list[str] | None = None
+        self._cells: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIPPED:
+            self._skip_depth += 1
+        elif self._skip_depth:
+            return
+        elif tag == "table":
+            self._flush()
+            self._rows = []
+        elif tag == "tr" and self._rows is not None:
+            self._cells = []
+        elif tag in {"td", "th"} and self._cells is not None:
+            self._buffer = []
+        elif tag in self._HEADINGS:
+            self._flush()
+            self._heading = True
+        elif tag in self._BLOCKS:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIPPED:
+            self._skip_depth = max(0, self._skip_depth - 1)
+        elif self._skip_depth:
+            return
+        elif tag in {"td", "th"} and self._cells is not None:
+            self._cells.append(" ".join("".join(self._buffer).split()))
+            self._buffer = []
+        elif tag == "tr" and self._rows is not None and self._cells is not None:
+            self._rows.append(" | ".join(self._cells))
+            self._cells = None
+        elif tag == "table" and self._rows is not None:
+            self.builder.add_lines(self._rows)
+            self._rows = None
+        elif tag in self._HEADINGS:
+            self._flush(heading=True)
+            self._heading = False
+        elif tag in self._BLOCKS:
+            self._flush()
+
+    def handle_data(self, data):
+        if not self._skip_depth:
+            self._buffer.append(data)
+
+    def _flush(self, heading: bool = False) -> None:
+        if self._cells is not None:
+            return  # inside a table cell: keep collecting
+        self.builder.add_block("".join(self._buffer), heading=heading)
+        self._buffer = []
+
+    def close(self):
+        super().close()
+        self._flush()
+
+
+def _parse_html(text: str) -> ParsedDocument:
+    extractor = _HTMLTextExtractor()
+    extractor.feed(text)
+    extractor.close()
+    return extractor.builder.build()
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _parse_docx(content: bytes) -> ParsedDocument:
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            root = ElementTree.fromstring(archive.read("word/document.xml"))
+            heading_styles = _docx_heading_styles(archive)
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
+        raise ValueError("The DOCX file could not be parsed.") from error
+
+    body = root.find(f"{_W}body")
+    builder = _TextBuilder()
+    for element in body if body is not None else []:
+        if element.tag == f"{_W}p":
+            builder.add_block(_docx_paragraph_text(element), heading=_is_heading(element, heading_styles))
+        elif element.tag == f"{_W}tbl":
+            rows = []
+            for row in element.iter(f"{_W}tr"):
+                cells = [
+                    " ".join(_docx_paragraph_text(p) for p in cell.iter(f"{_W}p"))
+                    for cell in row.iter(f"{_W}tc")
+                ]
+                rows.append(" | ".join(cells))
+            builder.add_lines(rows)
+    return builder.build()
+
+
+def _docx_paragraph_text(paragraph) -> str:
+    parts = []
+    for node in paragraph.iter():
+        if node.tag == f"{_W}t" and node.text:
+            parts.append(node.text)
+        elif node.tag == f"{_W}tab":
+            parts.append(" ")
+        elif node.tag in {f"{_W}br", f"{_W}cr"}:
+            parts.append(" ")
+    return "".join(parts)
+
+
+def _docx_heading_styles(archive: zipfile.ZipFile) -> set[str]:
+    """Style ids whose name is a heading or title (ids are localized, names are not)."""
+    styles = {"Title"} | {f"Heading{level}" for level in range(1, 10)}
+    try:
+        root = ElementTree.fromstring(archive.read("word/styles.xml"))
+    except (KeyError, ElementTree.ParseError):
+        return styles
+    for style in root.iter(f"{_W}style"):
+        name = style.find(f"{_W}name")
+        if name is not None and re.match(r"(heading \d|title)$", name.get(f"{_W}val", ""), re.I):
+            styles.add(style.get(f"{_W}styleId", ""))
+    return styles
+
+
+def _is_heading(paragraph, heading_styles: set[str]) -> bool:
+    properties = paragraph.find(f"{_W}pPr")
+    if properties is None:
+        return False
+    style = properties.find(f"{_W}pStyle")
+    if style is not None and style.get(f"{_W}val") in heading_styles:
+        return True
+    return properties.find(f"{_W}outlineLvl") is not None

@@ -51,7 +51,11 @@ uvicorn app.main:app --app-dir backend --reload
 ```
 
 The initial ingestion slice exposes `GET /health`, `POST /api/projects`, and
-`POST /api/projects/{project_id}/sources` for UTF-8 TXT/Markdown and PDF files.
+`POST /api/projects/{project_id}/sources` for TXT, Markdown, PDF, DOCX, and
+HTML files (text in UTF-8, with a Windows-1252 fallback). Page numbers (PDF)
+and section headings (Markdown, HTML, DOCX heading styles) are kept on chunks
+and claims; HTML scripts, styles, and navigation are skipped, and table rows
+are kept as `cell | cell` lines.
 Projects and parsed documents are persisted in SQLite by default. Set the
 `DATABASE_URL` environment variable to use another SQLAlchemy-supported
 database.
