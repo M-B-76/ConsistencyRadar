@@ -33,6 +33,7 @@ from app.models.entities import AnalysisRun, Chunk, Claim, Document, Finding, Pa
 from app.services.analysis.candidates import retrieve_candidate_pairs
 from app.services.analysis.comparator import compare_claims
 from app.services.analysis.semantic import compare_with_llm
+from app.services.findings.recommendations import recommend_for_pair
 from app.services.llm.provider import LLMProvider
 
 PROVIDERS = ("deterministic", "azure", "ollama")
@@ -210,6 +211,7 @@ def run_analysis(
                         severity=decision.severity,
                         confidence=decision.confidence,
                         explanation=decision.explanation,
+                        relationship=decision.relationship_type,
                     )
                 )
             if request_times:
@@ -255,16 +257,23 @@ def _save_findings(session: Session, project_id: str, conflicts) -> None:
         if key in existing:
             continue
         existing.add(key)
+        finding_type = getattr(conflict, "finding_type", "contradiction")
         session.add(
             Finding(
                 id=str(uuid4()),
                 project_id=project_id,
                 claim_a_id=conflict.claim_a.id,
                 claim_b_id=conflict.claim_b.id,
-                finding_type="contradiction",
+                finding_type=finding_type,
                 severity=conflict.severity,
                 confidence=conflict.confidence,
                 explanation=conflict.explanation,
+                recommendation=recommend_for_pair(
+                    finding_type,
+                    conflict.claim_a,
+                    conflict.claim_b,
+                    getattr(conflict, "relationship", None),
+                ),
                 status="needs_review",
                 created_at=datetime.now(timezone.utc),
             )

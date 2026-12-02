@@ -1,6 +1,8 @@
 const apiBase = "http://127.0.0.1:8000";
 let projectId = null;
 let allFindings = [];
+let allGroups = [];
+let currentView = "issues";
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,23 +34,87 @@ async function refreshDashboard() {
   $("medium").textContent = summary.by_severity.MEDIUM || 0;
   $("needs-review").textContent = summary.by_status.needs_review || 0;
   $("resolved").textContent = summary.by_status.resolved || 0;
-  allFindings = await request(`/api/projects/${projectId}/findings`);
+  [allFindings, allGroups] = await Promise.all([
+    request(`/api/projects/${projectId}/findings`),
+    request(`/api/projects/${projectId}/finding-groups`),
+  ]);
   renderFindings();
 }
 
 function renderFindings() {
   const severity = $("severity-filter").value;
   const status = $("status-filter").value;
-  const visible = allFindings.filter(
-    (finding) => (!severity || finding.severity === severity) && (!status || finding.status === status),
-  );
-  $("findings").replaceChildren(...visible.map(renderFinding));
-  $("filter-count").textContent = allFindings.length ? `Showing ${visible.length} of ${allFindings.length}` : "";
-  if (!allFindings.length) {
+  const grouped = currentView === "issues";
+  const items = grouped ? allGroups : allFindings;
+  const visible = items.filter((item) => {
+    const statusMatches = grouped ? !status || (item.status_counts[status] || 0) > 0 : !status || item.status === status;
+    return (!severity || item.severity === severity) && statusMatches;
+  });
+  $("findings").replaceChildren(...visible.map(grouped ? renderGroup : renderFinding));
+  const noun = grouped ? "issues" : "findings";
+  $("filter-count").textContent = items.length ? `Showing ${visible.length} of ${items.length} ${noun}` : "";
+  if (!items.length) {
     $("findings").innerHTML = '<p class="empty">No findings yet. Upload sources and run analysis.</p>';
   } else if (!visible.length) {
-    $("findings").innerHTML = '<p class="empty">No findings match the selected filters.</p>';
+    $("findings").innerHTML = `<p class="empty">No ${noun} match the selected filters.</p>`;
   }
+}
+
+function renderGroup(group) {
+  const article = document.createElement("article");
+  article.className = `finding severity-${String(group.severity).toLowerCase()}`;
+  const statusText = group.status === "mixed"
+    ? Object.entries(group.status_counts).map(([name, count]) => `${count} ${name.replace("_", " ")}`).join(", ")
+    : group.status.replace("_", " ");
+  const values = group.values.map((value, index) => `
+    <li class="${index === 0 && group.values.length > 1 && value.claim_count > group.values[1].claim_count ? "majority" : ""}">
+      <strong>${escapeHtml(value.label)}</strong> · ${value.claim_count} claim${value.claim_count === 1 ? "" : "s"}
+      <span class="muted">in ${value.filenames.map(escapeHtml).join(", ")}</span>
+    </li>`).join("");
+  const groupKey = group.id.replace(/[^a-zA-Z0-9-]/g, "");
+  article.innerHTML = `
+    <h3>${escapeHtml(group.title)} · ${escapeHtml(group.severity)}</h3>
+    <p class="meta">${group.finding_count} finding${group.finding_count === 1 ? "" : "s"} across ${group.claim_count} claims · ${escapeHtml(statusText)} · up to ${Math.round(group.max_confidence * 100)}% confidence</p>
+    <ul class="value-list">${values}</ul>
+    <p class="recommendation"><span>Recommendation</span>${escapeHtml(group.recommendation)}</p>
+    <div class="status-control">
+      <label for="group-status-${groupKey}">Set status for all</label>
+      <select id="group-status-${groupKey}">${renderStatusOptions(group.status === "mixed" ? "needs_review" : group.status)}</select>
+      <button type="button">Save</button>
+      <button type="button" class="link-button">Show findings</button>
+    </div>`;
+  const [saveButton, showButton] = article.querySelectorAll("button");
+  saveButton.addEventListener("click", () => updateGroupStatus(group.id, $(`group-status-${groupKey}`).value));
+  showButton.addEventListener("click", () => {
+    const existing = article.querySelector(".group-findings");
+    if (existing) { existing.remove(); showButton.textContent = "Show findings"; return; }
+    const container = document.createElement("div");
+    container.className = "findings group-findings";
+    const members = new Set(group.finding_ids);
+    container.replaceChildren(...allFindings.filter((finding) => members.has(finding.id)).map(renderFinding));
+    article.append(container);
+    showButton.textContent = "Hide findings";
+  });
+  return article;
+}
+
+async function updateGroupStatus(groupId, status) {
+  try {
+    await request(`/api/projects/${projectId}/finding-groups/${encodeURIComponent(groupId)}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({status}),
+    });
+    showMessage("Issue status updated for all its findings.");
+    await refreshDashboard();
+  } catch (error) { showMessage(error.message); }
+}
+
+function setView(view) {
+  currentView = view;
+  $("view-issues").setAttribute("aria-pressed", String(view === "issues"));
+  $("view-findings").setAttribute("aria-pressed", String(view === "findings"));
+  renderFindings();
 }
 
 function renderSource(sourceDocument) {
@@ -67,6 +133,7 @@ function renderFinding(finding) {
     <h3>${escapeHtml(finding.finding_type)} · ${escapeHtml(finding.severity)}</h3>
     <p class="meta">${escapeHtml(finding.status)} · ${Math.round(finding.confidence * 100)}% confidence</p>
     <p>${escapeHtml(finding.explanation)}</p>
+    ${finding.recommendation ? `<p class="recommendation"><span>Recommendation</span>${escapeHtml(finding.recommendation)}</p>` : ""}
     <div class="evidence">
       ${renderClaim("CLAIM A", finding.claim_a)}
       ${renderClaim("CLAIM B", finding.claim_b)}
@@ -223,6 +290,8 @@ function renderRunProgress(run) {
   $("run-details").textContent = details.join(" · ");
 }
 
+$("view-issues").addEventListener("click", () => setView("issues"));
+$("view-findings").addEventListener("click", () => setView("findings"));
 $("severity-filter").addEventListener("change", renderFindings);
 $("status-filter").addEventListener("change", renderFindings);
 

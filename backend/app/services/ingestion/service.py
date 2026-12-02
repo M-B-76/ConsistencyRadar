@@ -15,6 +15,7 @@ from app.models.schemas import (
     ClaimResponse,
     DocumentResponse,
     FindingResponse,
+    FindingGroupResponse,
     FindingSummaryResponse,
     AnalysisRunResponse,
     IngestionStats,
@@ -22,6 +23,8 @@ from app.models.schemas import (
     SourceResponse,
 )
 from app.services.claims.extractor import extract_claims
+from app.services.findings.grouping import group_findings
+from app.services.findings.recommendations import recommend_for_pair
 from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -384,6 +387,32 @@ class IngestionService:
             session.refresh(finding)
             return self._finding_response(finding)
 
+    def finding_groups(self, project_id: str) -> list[FindingGroupResponse]:
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            findings = session.scalars(select(Finding).where(Finding.project_id == project_id)).all()
+            return [FindingGroupResponse(**group) for group in group_findings(findings)]
+
+    def update_group_status(
+        self, project_id: str, group_id: str, status: str
+    ) -> FindingGroupResponse:
+        """Set the status of every finding in an issue group."""
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            findings = session.scalars(select(Finding).where(Finding.project_id == project_id)).all()
+            group = next((g for g in group_findings(findings) if g["id"] == group_id), None)
+            if group is None:
+                raise KeyError(group_id)
+            members = set(group["finding_ids"])
+            for finding in findings:
+                if finding.id in members:
+                    finding.status = status
+            session.commit()
+            updated = next(g for g in group_findings(findings) if g["id"] == group_id)
+            return FindingGroupResponse(**updated)
+
     def finding_summary(self, project_id: str) -> FindingSummaryResponse:
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
@@ -474,6 +503,8 @@ class IngestionService:
             severity=finding.severity,
             confidence=finding.confidence,
             explanation=finding.explanation,
+            recommendation=finding.recommendation
+            or recommend_for_pair(finding.finding_type, finding.claim_a, finding.claim_b),
             status=finding.status,
             created_at=finding.created_at,
             claim_a=IngestionService._finding_claim_response(finding.claim_a),

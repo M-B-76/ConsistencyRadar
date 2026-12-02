@@ -92,6 +92,7 @@ class FindingResponse(BaseModel):
     severity: str
     confidence: float
     explanation: str
+    recommendation: str | None = None
     status: str
     created_at: datetime
     claim_a: FindingClaimResponse
@@ -100,6 +101,37 @@ class FindingResponse(BaseModel):
 
 class FindingStatusUpdate(BaseModel):
     status: str = Field(pattern="^(confirmed|needs_review|dismissed|resolved)$")
+
+
+class IssueClaim(BaseModel):
+    id: str
+    text: str
+    filename: str
+    page_number: int | None = None
+
+
+class IssueValueGroup(BaseModel):
+    label: str
+    claim_count: int
+    filenames: list[str]
+    claims: list[IssueClaim]
+
+
+class FindingGroupResponse(BaseModel):
+    """Findings that share claims, summarized as one reviewable issue."""
+
+    id: str
+    title: str
+    severity: str
+    status: str
+    status_counts: dict[str, int]
+    finding_count: int
+    claim_count: int
+    finding_types: list[str]
+    max_confidence: float
+    values: list[IssueValueGroup]
+    recommendation: str
+    finding_ids: list[str]
 
 
 class FindingSummaryResponse(BaseModel):

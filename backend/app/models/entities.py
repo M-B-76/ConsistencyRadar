@@ -108,6 +108,7 @@ class Finding(Base):
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
     confidence: Mapped[float] = mapped_column(nullable=False)
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    recommendation: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_review")
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     claim_a: Mapped[Claim] = relationship(foreign_keys=[claim_a_id])

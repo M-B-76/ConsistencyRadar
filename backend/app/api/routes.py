@@ -8,6 +8,7 @@ from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
     FindingResponse,
+    FindingGroupResponse,
     FindingStatusUpdate,
     FindingSummaryResponse,
     AnalysisRunResponse,
@@ -236,6 +237,41 @@ def update_finding_status(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project or finding was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/finding-groups",
+    response_model=list[FindingGroupResponse],
+    tags=["analysis"],
+)
+def list_finding_groups(project_id: str) -> list[FindingGroupResponse]:
+    """Findings that share claims, grouped into issues with a per-value summary."""
+    try:
+        return ingestion_service.finding_groups(project_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.patch(
+    "/projects/{project_id}/finding-groups/{group_id}",
+    response_model=FindingGroupResponse,
+    tags=["analysis"],
+)
+def update_finding_group_status(
+    project_id: str,
+    group_id: str,
+    payload: FindingStatusUpdate,
+) -> FindingGroupResponse:
+    try:
+        return ingestion_service.update_group_status(project_id, group_id, payload.status)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or issue group was not found.",
         )
 
 

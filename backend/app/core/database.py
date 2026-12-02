@@ -83,6 +83,9 @@ def _migrate_sqlite_schema(engine) -> None:
         }.items():
             if name not in run_columns:
                 connection.execute(text(f"ALTER TABLE analysis_runs ADD COLUMN {name} {definition}"))
+        finding_columns = {column["name"] for column in inspect(engine).get_columns("findings")}
+        if "recommendation" not in finding_columns:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN recommendation TEXT"))
         chunk_columns = {column["name"] for column in inspect(engine).get_columns("chunks")}
         if "page_number" not in chunk_columns:
             connection.execute(text("ALTER TABLE chunks ADD COLUMN page_number INTEGER"))
