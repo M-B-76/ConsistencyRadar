@@ -1,286 +1,172 @@
 # Consistency Radar — Remaining Work
 
-This document records the work still needed beyond the current functional MVP.
-The priorities are based on the project vision in `Consistency_Radar.md` and the
-features currently implemented in the repository.
+This document records what is built and what is still needed, measured
+against the project vision in `Consistency_Radar.md`. Item numbers are kept
+stable across revisions.
 
 ## Current status
 
-The project currently provides an end-to-end local MVP:
+The MVP "Definition of Done" (spec §22) is met, and most Phase 2 features
+exist. What works today:
 
-- FastAPI backend and REST API.
-- Browser dashboard.
-- Project and source management.
-- TXT, Markdown, and PDF ingestion.
-- Provenance-preserving chunking and evidence offsets.
-- SQLite persistence and local source storage.
-- Deterministic embeddings and search.
-- Ollama `nomic-embed-text` embeddings.
-- Rule-based claim extraction.
-- Semantic claim candidate retrieval.
-- Deterministic contradiction comparison.
-- Qwen2.5:7B analysis through Ollama.
-- Structured LLM response validation.
-- Evidence-linked findings with severity, confidence, and status.
-- Background analysis runs with status tracking.
-- Automated tests and a small deterministic benchmark.
+- **Ingestion:** TXT, Markdown, PDF, DOCX, and HTML with page and section
+  provenance; re-uploads become versions with a claim-level "what changed".
+- **Claims:** normalized values (units, bounds, versions, spelled-out numbers,
+  thousands separators) stored next to the original text.
+- **Analysis:** deterministic contradictions, explicit compliance rules, and
+  hybrid LLM comparison (Ollama/Azure) with cached decisions; background runs
+  with progress, timeouts, one active run per project, and restart recovery.
+- **Review:** findings grouped into issues with value breakdowns,
+  recommendations, bulk status, an in-app evidence viewer, and automatic
+  resolution when a source version replaces the evidence.
+- **Outputs:** HTML (print to PDF), Markdown, CSV, and JSON reports; a
+  `consistency-radar check` CLI for CI and pull requests.
+- **Quality:** 36-case benchmark plus a 16-case held-out set (deterministic:
+  83% / 88% accuracy, 0 false positives), a scale test, precision tracked from
+  reviewer decisions, CI with benchmark quality gates.
+- **Operations:** dashboard served by the API, Docker and Compose, Alembic
+  migrations, optional shared-token authentication, `/health/ollama`.
 
-## Priority 1 — Improve the current MVP
+## Blocked on access to the LLM host
 
-### 1. Make large-file analysis more observable — done
+These need the Ollama machine (or another LLM provider) and cannot be
+finished or measured without it:
 
-Runs report phase, progress counters, claim/pair counts, and per-phase and
-per-LLM-request timings; uploads report chunk/claim counts and timings; the
-dashboard shows run progress; Ollama/Azure timeouts, connection failures, and
-missing models produce actionable errors; request and run timeouts are
-configurable; only one run per project can be active, and runs interrupted by
-a restart are recovered. `GET /health/ollama` checks the host and models.
+- Run and record the Ollama/Qwen benchmark baseline
+  (`run_benchmark.py --provider ollama`), including real latency.
+- Evaluate real long-form documents. The two handbook/report documents in the
+  local database contain contradictions that need reasoning (4 office days
+  vs. 3 remote days per week; EU-only storage vs. replicas in Singapore and
+  Virginia) — no numeric rule can catch them. Add them to the benchmark once
+  the LLM path can be measured.
+- **6. Unsupported-claim detection** — deciding that evidence is missing needs
+  semantic search plus judgement.
+- **12. Documentation-versus-code analysis** — depends on 11 and on semantic
+  comparison of descriptions with code.
+- Real embedding quality (`nomic-embed-text`) for candidate retrieval.
 
-### 2. Improve large-document performance — mostly done
+## Status by item
 
-Done: configurable pair limit, batched Ollama embeddings (with fallback for
-older servers), vectorized candidate retrieval, grouped deterministic
-comparison, throttled progress commits, cached LLM decisions per claim pair,
-pagination for documents, claims, and findings, and a scale test
-(`evaluation/scripts/run_scale_test.py`; ~5 s for 3,000 claims excluding model
-time). Fixed: overlapping chunks used to store claims twice.
+| # | Item | Status |
+|---|---|---|
+| 1 | Large-file observability | Done |
+| 2 | Large-document performance | Mostly done |
+| 3 | Evaluation | Partly done |
+| 4 | Richer claim structure | Mostly done |
+| 5 | Claim normalization | Mostly done |
+| 6 | Unsupported-claim detection | Blocked (LLM) |
+| 7 | Outdated-information detection | Done for re-uploaded versions |
+| 8 | Compliance rules | Done |
+| 9 | Recommendations | Done (rule-based) |
+| 10 | DOCX / HTML | Done |
+| 11 | Source-code and configuration ingestion | Not started |
+| 12 | Documentation-versus-code analysis | Not started (needs 11, LLM) |
+| 13 | Alembic migrations | Done |
+| 14 | PostgreSQL | Partly done (DDL checked, never run on a server) |
+| 15 | Dedicated vector store | Not started |
+| 16 | Durable worker system | Not started |
+| 17 | Analysis history | Partly done |
+| 18 | Authentication and authorization | Partly done (shared token) |
+| 19 | Sensitive-document protection | Partly done |
+| 20 | Ollama host security | Partly done |
+| 21 | Deployment | Done (Docker build not yet run) |
+| 22 | CI/CD | Done |
+| 23 | Monitoring | Partly done |
+| 24 | Continuous monitoring | Not started |
+| 25 | CI / pull-request integration | Done (CLI) |
+| 26 | Notifications | Not started |
+| 27 | Reports and exports | Done |
+| 28 | Feedback and false-positive tracking | Done |
 
-Remaining:
+## Remaining work in detail
 
-- **Group findings by attribute.** One drifting value conflicts with every
-  agreeing claim, so a single real issue can produce dozens of findings
-  (3,000 generated claims with 3% drift → ~3,700 findings). Findings should be
-  clustered per attribute ("user data retention: 30 days ×14, 90 days ×1").
+### 2. Large-document performance
+
 - Parallel or batched LLM comparison requests (currently sequential).
-- Measure with real large documents and real Ollama latency.
-- Deterministic comparison is still quadratic within a dimension group.
-- Pagination for sources (no source list endpoint yet).
+- Deterministic comparison is still quadratic within a dimension group
+  (~3 s for 3,000 claims with few distinct attributes).
+- Pagination for sources (no source list endpoint).
 
-### 3. Strengthen evaluation — partly done
+### 3. Evaluation
 
-Done: 36-case benchmark across paraphrase, unrelated-similar-wording,
-numerical, unit, temporal/version, requirement-vs-implementation, drift,
-compliance, and false-positive categories; a 16-case held-out set; precision,
-recall, F1, false-positive rate, per-category results, extraction coverage,
-and latency; saved baselines in `evaluation/benchmarks/`.
+- The Ollama baseline (blocked, see above).
+- Claim extraction accuracy against labelled expected claims (only coverage
+  is measured today).
+- Candidate retrieval precision and recall; evidence-link accuracy.
+- More cases taken from real documents rather than single sentences.
 
-Remaining:
+### 4–5. Claims and normalization
 
-- Run and record the Ollama/Qwen baseline.
-- Claim extraction accuracy against labelled expected claims (currently only
-  coverage is measured).
-- Candidate retrieval precision and recall.
-- Evidence-link accuracy.
-- More cases from real documents rather than single sentences.
-
-## Priority 2 — Complete the core product capabilities
-
-### 4. Add richer claim structure — mostly done
-
-Done: unit, normalized value, value kind, dimension, version identifiers,
-bound (exact/min/max), key terms, category, and extraction confidence are
-stored on each claim.
-
-Remaining:
-
-- Time ranges and effective dates ("since 2024", "until v3").
-- Numbers separated from their noun by modifiers ("5 failed login attempts").
+- Numbers separated from their noun by modifiers ("5 failed login attempts");
+  this is the only miss on the held-out set.
 - Non-numeric values ("uses PostgreSQL", `DATABASE_ENGINE=mysql`, "OAuth2").
-- Better attribute matching for long prose sentences, where key-term sets are
-  large and rarely match (e.g. a short claim phrase instead of the whole
-  sentence).
+- Time ranges, effective dates, and date normalization.
+- Entity synonyms ("user data" vs. "customer records").
+- Attribute matching for long prose sentences (key-term sets get large).
 
-### 5. Add claim normalization — mostly done
+### 7. Outdated information
 
-Done: thousands separators, spelled-out numbers, unit conversion to base units
-(durations, data sizes, °F/°C, percentages), version comparison, simple
-stemming and verb synonyms (kept/stored → retain), original text preserved.
+Done for versions of the same file. Still missing: inferring that one
+document is outdated relative to a *different*, newer document (by date or
+version metadata inside the documents).
 
-Remaining:
+### 11. Source-code and configuration ingestion
 
-- Entity synonyms and abbreviations ("user data" vs "customer records").
-- Dates and date ranges.
+Git repositories, source directories, configuration files (YAML, JSON, TOML,
+`.env`), API specifications (OpenAPI), and dependency manifests. The parser
+interface and `KEY = value` claim extraction are a starting point.
 
-### 6. Add unsupported-claim detection
+### 14. PostgreSQL
 
-Identify claims for which the project cannot find sufficient supporting evidence.
-Each result should include the claim, searched evidence scope, confidence, and
-an explicit review status.
+Run the test suite against a PostgreSQL server (e.g. a CI service container).
+Check timezone handling: timestamps are timezone-aware in code but stored in
+`TIMESTAMP WITHOUT TIME ZONE` columns.
 
-### 7. Add outdated-information detection
+### 15. Vector store
 
-Compare source versions, timestamps, and claims to identify documentation that
-may no longer match newer sources or implementations.
+Retrieval is in-process numpy over embeddings stored as JSON. Consider Qdrant
+or `pgvector` once projects exceed tens of thousands of claims.
 
-### 8. Add explicit compliance rules
+### 16. Durable workers
 
-Implement a rule model and rule-management workflow for requirements such as:
+Runs use FastAPI background tasks in a single process; restart recovery marks
+interrupted runs failed and cached LLM decisions make a re-run cheap. A queue
+(RQ, Dramatiq, Celery) is needed for multiple workers, retries, and
+cancellation.
 
-- Minimum password length.
-- Required authentication method.
-- Required dependency version.
-- Data-retention limits.
-- Configuration constraints.
+### 17. Analysis history
 
-Use deterministic rules where possible and reserve LLM reasoning for ambiguous
-relationships.
+Runs, versions, and resolution notes are stored. Missing: which run created
+or resolved each finding, and comparing results between runs.
 
-### 9. Add recommendations to findings
+### 18–20. Security
 
-Extend findings with an optional recommendation, such as:
+- Per-user accounts and project-level permissions (today: one shared token).
+- Configurable retention and deletion of projects and sources (no delete API).
+- Encryption at rest for stored originals.
+- An explicit setting that forbids external LLM providers for a project.
+- Authentication in front of the Ollama host (proxy) and firewall guidance.
 
-- Review both sources.
-- Select an authoritative source.
-- Update the outdated document.
-- Verify the implementation.
-- Create a compliance exception.
+### 21. Deployment
 
-## Priority 3 — Expand supported sources
+Run `docker compose up --build` once (Docker was not running when the files
+were written) and add the image build to CI.
 
-### 10. Add additional document formats
+### 23. Monitoring
 
-- DOCX.
-- HTML.
-- Structured text formats where useful.
+Structured logs, request and analysis metrics, alerts on repeated failures.
 
-Preserve metadata such as page, section, heading, and table location whenever
-the source format provides it.
+### 24–26. Later phases
 
-### 11. Add source-code and configuration ingestion
-
-- Git repositories.
-- Local source directories.
-- Configuration files.
-- API specifications.
-- Dependency manifests.
-
-The ingestion interface should allow new connectors without redesigning the
-analysis pipeline.
-
-### 12. Add documentation-versus-code analysis
-
-Compare claims from documentation with source-code, configuration, and API
-specification evidence to detect implementation drift.
-
-## Priority 4 — Improve persistence and architecture
-
-### 13. Replace lightweight schema migration logic
-
-Introduce Alembic migrations instead of relying on table creation and ad hoc
-SQLite column migrations.
-
-### 14. Add a production database option
-
-Support PostgreSQL for deployments that need stronger concurrency, larger data
-volumes, backups, and multi-user access.
-
-### 15. Add a dedicated vector store option
-
-Evaluate Qdrant or another vector database for larger collections. Keep the
-current local approach available for development.
-
-### 16. Add a production worker system
-
-Replace or complement FastAPI background tasks with a durable worker system
-such as Celery, RQ, Dramatiq, or an equivalent queue architecture.
-
-The worker design should support retries, cancellation, job ownership, and
-recovery after process restarts.
-
-### 17. Add analysis history
-
-Persist the relationship between projects, analysis runs, source versions, and
-generated findings so users can compare results across runs.
-
-## Priority 5 — Security and multi-user readiness
-
-### 18. Add authentication and authorization
-
-- User accounts or an equivalent identity mechanism.
-- Project-level access control.
-- Source and finding permissions.
-- Secure API endpoints.
-
-### 19. Protect sensitive documents
-
-- Secure file storage.
-- Configurable retention and deletion.
-- Encryption where appropriate.
-- API key protection.
-- Logs that do not expose document contents.
-- Explicit configuration for whether content may leave the local network.
-
-### 20. Improve Ollama host security
-
-- Restrict the Ollama service to the private network.
-- Document firewall requirements.
-- Add connection-health checks.
-- Add authentication or a protected proxy if the deployment environment
-  requires it.
-
-## Priority 6 — Operations and delivery
-
-### 21. Add deployment support
-
-- Production application-server configuration.
-- Containerization where useful.
-- Environment-specific configuration.
-- Persistent volume configuration for the database and source files.
-- Backup and restore instructions.
-
-### 22. Add CI/CD
-
-Automate:
-
-- Test execution.
-- Linting and formatting checks.
-- Type checking where applicable.
-- Frontend validation.
-- Build and deployment checks.
-
-### 23. Add monitoring
-
-- Structured application logs.
-- Health checks for the API, database, and Ollama service.
-- Analysis failure tracking.
-- Latency and resource metrics.
-- Alerts for repeated analysis failures.
-
-## Priority 7 — Product features from the later phases
-
-### 24. Continuous monitoring
-
-Monitor repository or document changes and automatically re-analyze affected
-claims instead of reprocessing the entire project.
-
-### 25. CI/CD and pull-request integration
-
-Add a check that reports documentation, configuration, or implementation
-inconsistencies during pull requests.
-
-### 26. Notifications
-
-Support configurable notifications for important findings through channels such
-as email, Slack, or another approved integration.
-
-### 27. Reports and exports
-
-Generate:
-
-- PDF audit reports.
-- Compliance reports.
-- Technical consistency reports.
-- Change and analysis-history reports.
-
-### 28. User feedback and false-positive tracking
-
-Use confirmed, dismissed, and resolved findings to evaluate quality and improve
-candidate retrieval and comparison behavior.
+- **24. Continuous monitoring:** watch a folder or repository and re-analyze
+  only affected claims (versioning and cached decisions make this feasible).
+- **26. Notifications:** email or Slack for new critical findings.
 
 ## Recommended next milestone
 
-1. Run the Ollama/Qwen benchmark and a real-document analysis with Ollama
-   embeddings; record latency and failure cases.
-2. Group findings by attribute so one drifting value is one reviewable issue.
-3. Add recommendations to findings (item 9).
-4. Unsupported-claim detection (item 6).
+1. With the LLM host: record the Ollama benchmark and analyze the two real
+   long-form documents; add them as benchmark cases.
+2. Configuration and OpenAPI ingestion (item 11) — deterministic and a
+   natural fit for the existing `KEY = value` and rule machinery.
+3. Run PostgreSQL and the Docker build in CI.
+4. Fix the "5 failed login attempts" extraction gap.
