@@ -1,0 +1,174 @@
+"""Command-line consistency check for CI pipelines and pull requests.
+
+    consistency-radar check docs/ README.md --rules compliance-rules.txt --fail-on HIGH
+
+Ingests the given files (directories are searched recursively for supported
+formats) into a temporary database, runs the deterministic analysis plus any
+compliance rules, prints a report, and exits with status 1 when a finding at
+or above ``--fail-on`` severity is found. Nothing is sent over the network.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+from io import BytesIO
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+SEVERITIES = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="consistency-radar", description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="Check files for contradictions and rule violations.")
+    check.add_argument("paths", nargs="+", type=Path, help="Files or directories to check.")
+    check.add_argument("--rules", type=Path, help="Text file with one compliance rule per line.")
+    check.add_argument(
+        "--fail-on", choices=[*SEVERITIES, "never"], default="HIGH",
+        help="Exit with status 1 if a finding has at least this severity (default: HIGH).",
+    )
+    check.add_argument(
+        "--format", choices=["text", "markdown", "json", "html", "csv"], default="text",
+        help="Report format printed to stdout (default: text).",
+    )
+    check.add_argument("--output", type=Path, help="Write the report to this file instead of stdout.")
+    args = parser.parse_args(argv)
+    # Document text can hold characters the console encoding cannot show
+    # (e.g. a cp1252 Windows pipe); replace them instead of crashing.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    return run_check(args)
+
+
+def run_check(args) -> int:
+    # Configure before importing the service: the deterministic engine only,
+    # offline embeddings, and a throwaway database and storage folder.
+    workdir = Path(tempfile.mkdtemp(prefix="consistency-radar-check-"))
+    os.environ["EMBEDDING_PROVIDER"] = "hash"
+    from app.services.ingestion.service import IngestionService
+    from app.services.parsing.parser import SUPPORTED_TYPES
+    from app.services.storage.local import LocalSourceStorage
+
+    files = _collect(args.paths, set(SUPPORTED_TYPES))
+    if not files:
+        print("No supported files found (" + ", ".join(sorted(SUPPORTED_TYPES)) + ").", file=sys.stderr)
+        return EXIT_ERROR
+
+    service = IngestionService(
+        f"sqlite:///{(workdir / 'check.db').as_posix()}",
+        storage=LocalSourceStorage(workdir / "storage"),
+    )
+    try:
+        project = service.create_project("consistency check")
+        problems = _ingest(service, project.id, files)
+        if args.rules:
+            problems += _add_rules(service, project.id, args.rules)
+        service.analyze(project.id)
+        findings = service.list_findings(project.id)
+        if args.format == "text":
+            report = _text_report(service.finding_groups(project.id), findings, len(files), problems)
+        else:
+            report = service.report(project.id, "markdown" if args.format == "markdown" else args.format)
+    finally:
+        service.dispose()
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    if args.output:
+        args.output.write_text(report, encoding="utf-8")
+    else:
+        sys.stdout.write(report)
+
+    if args.fail_on == "never":
+        return EXIT_OK
+    threshold = SEVERITIES.index(args.fail_on)
+    failing = [f for f in findings if SEVERITIES.index(f.severity) >= threshold]
+    if failing:
+        print(f"\n{len(failing)} finding(s) at or above {args.fail_on}.", file=sys.stderr)
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _collect(paths: list[Path], extensions: set[str]) -> list[Path]:
+    files: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            files.extend(
+                p for p in sorted(path.rglob("*"))
+                if p.is_file() and p.suffix.lower() in extensions
+                and not any(part.startswith(".") for part in p.relative_to(path).parts)
+            )
+        elif path.is_file() and path.suffix.lower() in extensions:
+            files.append(path)
+    unique, seen = [], set()
+    for file in files:
+        if file.resolve() not in seen:
+            seen.add(file.resolve())
+            unique.append(file)
+    return unique
+
+
+def _ingest(service, project_id: str, files: list[Path]) -> list[str]:
+    from fastapi import UploadFile
+    from starlette.datastructures import Headers
+
+    problems = []
+    common = Path(os.path.commonpath([f.resolve().parent for f in files]))
+    for file in files:
+        # Use paths relative to the common folder so evidence points at real files
+        # and files with the same name in different folders are not treated as versions.
+        name = file.resolve().relative_to(common).as_posix()
+        upload = UploadFile(
+            file=BytesIO(file.read_bytes()), filename=name,
+            headers=Headers({"content-type": "application/octet-stream"}),
+        )
+        try:
+            asyncio.run(service.ingest(project_id, upload))
+        except ValueError as error:
+            problems.append(f"{name}: {error}")
+    return problems
+
+
+def _add_rules(service, project_id: str, rules_file: Path) -> list[str]:
+    problems = []
+    for number, line in enumerate(rules_file.read_text(encoding="utf-8").splitlines(), start=1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        severity, text = "HIGH", line
+        if line.startswith("[") and "]" in line:
+            label, text = line[1:].split("]", 1)
+            if label.strip().upper() in SEVERITIES:
+                severity, text = label.strip().upper(), text.strip()
+        try:
+            service.create_rule(project_id, text, severity)
+        except ValueError as error:
+            problems.append(f"{rules_file}:{number}: {error}")
+    return problems
+
+
+def _text_report(groups, findings, file_count: int, problems: list[str]) -> str:
+    lines = [f"Checked {file_count} file(s): {len(groups)} issue(s), {len(findings)} finding(s)."]
+    for problem in problems:
+        lines.append(f"warning: {problem}")
+    for group in groups:
+        lines.append("")
+        lines.append(f"[{group.severity}] {group.title}")
+        for value in group.values:
+            tag = " (rule)" if value.includes_rule else ""
+            lines.append(f"  {value.label}{tag}, {value.claim_count} claim(s):")
+            for claim in value.claims:
+                where = claim.filename + (f", page {claim.page_number}" if claim.page_number else "")
+                lines.append(f"    - {where}: {claim.text}")
+        lines.append(f"  -> {group.recommendation}")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    sys.exit(main())

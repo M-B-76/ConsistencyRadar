@@ -161,6 +161,25 @@ recommendation. `GET /api/projects/{project_id}/report?format=html|markdown|csv|
 exports an audit report (optionally filtered with `status=`); the HTML report
 is print-ready for saving as PDF.
 
+### Command-line check for CI and pull requests
+
+```bash
+consistency-radar check docs/ README.md --rules compliance-rules.txt --fail-on HIGH
+```
+
+Checks the files (directories recursively, hidden folders skipped) with the
+deterministic engine and any rules, prints the issues with their evidence, and
+exits with status 1 when a finding reaches the `--fail-on` severity (`never`
+to only report; 2 on usage errors). `--format markdown|json|html|csv` and
+`--output` produce the same reports as the API. Nothing leaves the machine.
+A rules file holds one rule per line, optionally prefixed with a severity
+such as `[CRITICAL]`; `#` starts a comment. In a GitHub workflow:
+
+```yaml
+- run: pip install "consistency-radar @ git+https://github.com/<owner>/ConsistencyRadar"
+- run: consistency-radar check docs/ --rules docs/compliance-rules.txt --fail-on HIGH
+```
+
 ### Background analysis runs
 
 `POST /api/projects/{project_id}/analysis-runs?provider=...` queues a run and
