@@ -192,6 +192,10 @@ python evaluation/scripts/run_benchmark.py --provider ollama --output evaluation
 python evaluation/scripts/run_benchmark.py --dataset evaluation/datasets/contradictions_holdout.json
 ```
 
+CI (`.github/workflows/ci.yml`) runs the tests on Python 3.11 and 3.12, checks
+that the dashboard script parses, and fails if either benchmark drops below
+F1 0.80 or reports any false positive (`--min-f1`, `--max-fpr`).
+
 `contradictions_holdout.json` was written after the deterministic rules were
 designed and must not be used to tune them; it checks that benchmark gains
 generalise.

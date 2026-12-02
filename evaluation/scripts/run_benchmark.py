@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sys
 import time
 
 from app.models.entities import Claim
@@ -185,6 +186,10 @@ def main() -> None:
     parser.add_argument("--provider", choices=["deterministic", "ollama", "azure"], default="deterministic")
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)
     parser.add_argument("--output", type=Path, help="Write the full JSON report to this path.")
+    parser.add_argument("--min-f1", type=float, help="Exit with an error if F1 falls below this.")
+    parser.add_argument(
+        "--max-fpr", type=float, help="Exit with an error if the false-positive rate exceeds this."
+    )
     args = parser.parse_args()
 
     cases = json.loads(args.dataset.read_text(encoding="utf-8"))
@@ -202,6 +207,18 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(f"\nReport written to {args.output}")
+
+    failures = []
+    overall = report["overall"]
+    if args.min_f1 is not None and overall["f1"] < args.min_f1:
+        failures.append(f"F1 {overall['f1']:.2f} is below the minimum {args.min_f1:.2f}")
+    if args.max_fpr is not None and overall["false_positive_rate"] > args.max_fpr:
+        failures.append(
+            f"false-positive rate {overall['false_positive_rate']:.2f} exceeds {args.max_fpr:.2f}"
+        )
+    if failures:
+        print("\nQuality gate failed: " + "; ".join(failures))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

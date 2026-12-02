@@ -197,6 +197,9 @@ def _html(data: dict) -> str:
         f"<li>[{e(r['severity'])}] {e(r['text'])}{'' if r['enabled'] else ' (disabled)'}</li>"
         for r in data["rules"]
     )
+    sources = "".join(
+        f"<li>{e(s['filename'])} ({e(s['source_type'])})</li>" for s in data["sources"]
+    )
     severities = ", ".join(f"{e(k)} {v}" for k, v in sorted(summary["by_severity"].items())) or "none"
     statuses = ", ".join(f"{e(_status(k))} {v}" for k, v in sorted(summary["by_status"].items())) or "none"
     return f"""<!doctype html>
@@ -216,7 +219,7 @@ cite {{ color: #475467; display: block; font-size: 12px; font-style: normal; }}
 <p class="meta">Generated {e(data['generated_at'])}{' · statuses: ' + e(', '.join(data['status_filter'])) if data['status_filter'] else ''}</p>
 <h2>Summary</h2>
 <p>{summary['issues']} issue(s), {summary['findings']} finding(s). By severity: {severities}. By status: {statuses}.</p>
-<h2>Sources</h2><ul>{''.join(f"<li>{e(s['filename'])} ({e(s['source_type'])})</li>" for s in data['sources'])}</ul>
+<h2>Sources</h2><ul>{sources}</ul>
 {f'<h2>Compliance rules</h2><ul>{rules}</ul>' if rules else ''}
 <h2>Issues</h2>{''.join(issues_html) or '<p>No findings.</p>'}
 </body></html>

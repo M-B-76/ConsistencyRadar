@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Benchmark quality gate
+        # Deterministic analysis only; fails if detection quality regresses.
+        run: |
+          python evaluation/scripts/run_benchmark.py --min-f1 0.80 --max-fpr 0.0
+          python evaluation/scripts/run_benchmark.py \
+            --dataset evaluation/datasets/contradictions_holdout.json --min-f1 0.80 --max-fpr 0.0
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check dashboard script parses
+        run: node --check frontend/app.js
