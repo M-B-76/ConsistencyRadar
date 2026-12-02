@@ -127,6 +127,18 @@
         <div id="findings" class="findings"></div>
       </section>
     </main>
+    <dialog id="evidence-dialog" class="evidence-dialog" aria-labelledby="evidence-title">
+      <header>
+        <div>
+          <p class="eyebrow">EVIDENCE</p>
+          <h2 id="evidence-title"></h2>
+          <p id="evidence-meta" class="muted"></p>
+        </div>
+        <button id="evidence-close" type="button" class="close-button" aria-label="Close">×</button>
+      </header>
+      <div id="evidence-text" class="evidence-text"></div>
+      <button id="evidence-toggle" type="button" class="link-button"></button>
+    </dialog>
     <script src="app.js"></script>
   </body>
 </html>

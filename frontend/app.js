@@ -174,7 +174,7 @@ function renderGroup(group) {
       <button type="button">Save</button>
       <button type="button" class="link-button">Show findings</button>
     </div>`;
-  const [saveButton, showButton] = article.querySelectorAll("button");
+  const [saveButton, showButton] = article.querySelectorAll(".status-control button");
   saveButton.addEventListener("click", () => updateGroupStatus(group.id, $(`group-status-${groupKey}`).value));
   showButton.addEventListener("click", () => {
     const existing = article.querySelector(".group-findings");
@@ -263,9 +263,9 @@ function renderFinding(finding) {
       <select id="status-${finding.id}">
         ${renderStatusOptions(finding.status)}
       </select>
-      <button type="button" data-finding-id="${finding.id}">Save status</button>
+      <button type="button" class="save-status" data-finding-id="${finding.id}">Save status</button>
     </div>`;
-  article.querySelector("button").addEventListener("click", () => updateFindingStatus(finding.id));
+  article.querySelector(".save-status").addEventListener("click", () => updateFindingStatus(finding.id));
   return article;
 }
 
@@ -291,8 +291,58 @@ async function updateFindingStatus(findingId) {
 function renderClaim(label, claim) {
   const page = (claim.page_number ? ` · page ${claim.page_number}` : "")
     + (claim.section ? ` · § ${escapeHtml(claim.section)}` : "");
-  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}${page}</small><p>${escapeHtml(claim.text)}</p><a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Open original: ${escapeHtml(claim.filename)}</a></div>`;
+  return `<div class="claim"><small>${label} · ${escapeHtml(claim.category)}${page}</small><p>${escapeHtml(claim.text)}</p>
+    <div class="claim-links">
+      <button type="button" class="link-button view-context" data-document-id="${escapeHtml(claim.document_id)}"
+        data-start="${claim.start_offset}" data-end="${claim.end_offset}" data-label="${escapeHtml(claim.filename)}${page}">View in context</button>
+      <a href="${apiBase}${claim.download_url}" target="_blank" rel="noreferrer">Original: ${escapeHtml(claim.filename)}</a>
+    </div></div>`;
 }
+
+// ---- Evidence viewer: the document text around a claim, with the claim highlighted.
+const documentCache = new Map();
+const CONTEXT_CHARACTERS = 700;
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest(".view-context");
+  if (!button) return;
+  const {documentId, start, end, label} = button.dataset;
+  try {
+    if (!documentCache.has(documentId)) {
+      documentCache.set(documentId, await request(`/api/projects/${projectId}/documents/${documentId}`));
+    }
+    showEvidence(documentCache.get(documentId), Number(start), Number(end), label, false);
+  } catch (error) { showMessage(error.message); }
+});
+
+function showEvidence(sourceDocument, start, end, label, full) {
+  const text = sourceDocument.content;
+  let from = full ? 0 : Math.max(0, start - CONTEXT_CHARACTERS);
+  let to = full ? text.length : Math.min(text.length, end + CONTEXT_CHARACTERS);
+  // Snap the excerpt to whitespace so it does not start or end mid-word.
+  if (from > 0) from = text.indexOf(" ", from) + 1 || from;
+  if (to < text.length) to = text.lastIndexOf(" ", to) > end ? text.lastIndexOf(" ", to) : to;
+  $("evidence-title").textContent = label;
+  $("evidence-text").innerHTML =
+    (from > 0 ? "… " : "")
+    + escapeHtml(text.slice(from, start))
+    + `<mark id="evidence-mark">${escapeHtml(text.slice(start, end))}</mark>`
+    + escapeHtml(text.slice(end, to))
+    + (to < text.length ? " …" : "");
+  $("evidence-meta").textContent = `Characters ${start}–${end} of ${text.length}${sourceDocument.version > 1 ? ` · version ${sourceDocument.version}` : ""}${sourceDocument.superseded ? " · replaced by a newer version" : ""}`;
+  const toggle = $("evidence-toggle");
+  toggle.textContent = full ? "Show excerpt" : "Show full document";
+  toggle.hidden = !full && from === 0 && to === text.length;
+  toggle.onclick = () => showEvidence(sourceDocument, start, end, label, !full);
+  const dialog = $("evidence-dialog");
+  if (!dialog.open) dialog.showModal();
+  $("evidence-mark").scrollIntoView({block: "center"});
+}
+
+$("evidence-close").addEventListener("click", () => $("evidence-dialog").close());
+$("evidence-dialog").addEventListener("click", (event) => {
+  if (event.target === $("evidence-dialog")) $("evidence-dialog").close();  // backdrop click
+});
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
