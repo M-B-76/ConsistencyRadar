@@ -15,6 +15,13 @@
       </header>
 
       <section class="panel setup">
+        <form id="auth-form" class="auth-form" hidden>
+          <label for="auth-token">Access token</label>
+          <div class="form-row">
+            <input id="auth-token" type="password" autocomplete="current-password" required />
+            <button type="submit">Unlock</button>
+          </div>
+        </form>
         <form id="project-form">
           <label for="project-name">Project name</label>
           <div class="form-row">

@@ -8,8 +8,10 @@ let currentView = "issues";
 const $ = (id) => document.getElementById(id);
 
 async function request(path, options = {}) {
-  const response = await fetch(`${apiBase}${path}`, options);
+  // credentials: the session cookie when API_TOKEN protects the API.
+  const response = await fetch(`${apiBase}${path}`, {credentials: "include", ...options});
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401 && body.auth === "token") showAuthForm();
   if (!response.ok) {
     const detail = body.detail;
     const message = typeof detail === "string" ? detail : detail?.message || "The request failed.";
@@ -393,7 +395,27 @@ $("project-select").addEventListener("change", async (event) => {
   } catch (error) { showMessage(error.message); }
 });
 
-(async () => {
+function showAuthForm() {
+  $("auth-form").hidden = false;
+  $("project-id").textContent = "This server requires an access token.";
+  $("auth-token").focus();
+}
+
+$("auth-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await request("/api/session", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({token: $("auth-token").value}),
+    });
+    $("auth-token").value = "";
+    $("auth-form").hidden = true;
+    await startDashboard();
+  } catch (error) { $("project-id").textContent = error.message; }
+});
+
+async function startDashboard() {
   try {
     const projects = await loadProjectList();
     // A ?project=<id> link opens that project; otherwise reopen the last one.
@@ -404,9 +426,13 @@ $("project-select").addEventListener("change", async (event) => {
     const last = projects.find((project) => project.id === lastId);
     if (last) await openProject(last);
   } catch (error) {
-    $("project-id").textContent = `API not reachable at ${apiBase}: ${error.message}`;
+    if (error.status !== 401) {
+      $("project-id").textContent = `API not reachable at ${apiBase || window.location.origin}: ${error.message}`;
+    }
   }
-})();
+}
+
+startDashboard();
 
 $("upload-form").addEventListener("submit", async (event) => {
   event.preventDefault();

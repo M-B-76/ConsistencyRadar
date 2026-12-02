@@ -4,12 +4,20 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from app.api.routes import ingestion_service, router
+from app.core.auth import (
+    SESSION_COOKIE,
+    TokenAuthMiddleware,
+    configured_token,
+    session_value,
+    token_matches,
+)
 from app.services.llm.health import check_ollama
 
 DEFAULT_FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
@@ -29,6 +37,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+# Middleware added later runs first: CORS wraps authentication so that 401
+# responses still carry CORS headers and preflight requests pass through.
+app.add_middleware(TokenAuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     # The dashboard served at /app is same-origin; these cover a separately
@@ -40,6 +51,7 @@ app.add_middleware(
     ],
     allow_methods=["*"],
     allow_headers=["*"],
+    allow_credentials=True,  # session cookie for a separately served dashboard
 )
 app.include_router(router)
 
@@ -65,6 +77,47 @@ def root() -> dict[str, str]:
 @app.get("/app", include_in_schema=False)
 def dashboard_redirect() -> RedirectResponse:
     return RedirectResponse("/app/")
+
+
+class SessionCreate(BaseModel):
+    token: str
+
+
+@app.get("/api/session", tags=["system"])
+def session_status(request: Request) -> dict[str, bool]:
+    """Whether a token is required and whether this browser session holds a valid one."""
+    token = configured_token()
+    if token is None:
+        return {"auth_required": False, "authenticated": True}
+    cookie = request.cookies.get(SESSION_COOKIE)
+    return {"auth_required": True, "authenticated": token_matches(cookie, session_value(token))}
+
+
+@app.post("/api/session", tags=["system"])
+def create_session(payload: SessionCreate) -> JSONResponse:
+    """Exchange the API token for an HttpOnly session cookie (used by the dashboard)."""
+    token = configured_token()
+    if token is None:
+        return JSONResponse({"auth_required": False, "authenticated": True})
+    if not token_matches(payload.token.strip(), token):
+        return JSONResponse({"detail": "The token is not valid."}, status_code=401)
+    response = JSONResponse({"auth_required": True, "authenticated": True})
+    response.set_cookie(
+        SESSION_COOKIE,
+        session_value(token),
+        httponly=True,
+        samesite="strict",
+        secure=os.getenv("SESSION_COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
+        max_age=60 * 60 * 12,
+    )
+    return response
+
+
+@app.delete("/api/session", tags=["system"])
+def end_session() -> JSONResponse:
+    response = JSONResponse({"authenticated": False})
+    response.delete_cookie(SESSION_COOKIE)
+    return response
 
 
 @app.get("/health", tags=["system"])

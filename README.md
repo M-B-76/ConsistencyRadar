@@ -189,6 +189,9 @@ the configured chat and embedding models are installed (`200` when ready,
 | `OLLAMA_EMBEDDING_TIMEOUT` | `60` | Seconds per Ollama embedding request. |
 | `OLLAMA_EMBEDDING_BATCH_SIZE` | `32` | Texts per batch embedding request. |
 | `AZURE_OPENAI_TIMEOUT` | `60` | Seconds per Azure OpenAI request. |
+| `API_TOKEN` | unset | Require this token for the API (see Access token). |
+| `CORS_ORIGINS` | `http://127.0.0.1:5500,http://localhost:5500` | Origins allowed to call the API from a separately served dashboard. |
+| `FRONTEND_PATH` | `frontend/` | Dashboard files served at `/app`. |
 
 List endpoints for documents, claims, and findings accept optional `limit`
 (1–1000) and `offset` query parameters.
@@ -255,4 +258,14 @@ the `radar-data` volume (`/data` in the container); back it up with
 tar czf /backup/radar-data.tgz -C /data .`. Set `OLLAMA_BASE_URL`,
 `EMBEDDING_PROVIDER`, and the other variables above in your shell or a `.env`
 file. The port is bound to `127.0.0.1` only; expose it on the network
-deliberately, as the API has no authentication yet.
+deliberately, and set `API_TOKEN` when you do.
+
+### Access token
+
+Set `API_TOKEN` to require a shared token for every `/api/*` route and
+`/health/ollama`. API clients send `Authorization: Bearer <token>`; the
+dashboard asks for the token once and exchanges it (`POST /api/session`) for
+an HttpOnly, SameSite=Strict session cookie that holds an HMAC of the token,
+not the token itself. Set `SESSION_COOKIE_SECURE=true` when serving over
+HTTPS. `/`, `/health`, `/docs`, and the dashboard files stay public. This is a
+single shared secret, not per-user accounts.
