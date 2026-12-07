@@ -101,3 +101,29 @@ def locate(text: str, quote: str) -> tuple[int, int] | None:
     if end < len(text) and text[end] in ".;":
         end += 1
     return match.start(), end
+
+
+def statement_fields(statement: ExtractedStatement) -> dict:
+    """Claim fields for an extracted statement (offsets, ids, and embeddings excluded).
+
+    A statement that also carries a value the rules understand (e.g. "kept for
+    90 days") gets the normalized structure, so the deterministic checks apply.
+    """
+    from app.services.claims.extractor import parse_sentence
+
+    parsed = parse_sentence(statement.text)
+    structure = parsed.entity_fields() if parsed else {}
+    return {
+        "text": statement.text,
+        "category": statement.category,
+        "subject": statement.subject,
+        "predicate": "states",
+        "value": structure.get("value") or statement.value,
+        "confidence": 0.7,
+        "unit": structure.get("unit"),
+        "normalized_value": structure.get("normalized_value"),
+        "value_kind": structure.get("value_kind") or "statement",
+        "dimension": structure.get("dimension"),
+        "bound": structure.get("bound"),
+        "key_terms": structure.get("key_terms"),
+    }

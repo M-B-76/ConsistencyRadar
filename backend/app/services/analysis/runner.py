@@ -34,10 +34,9 @@ from app.models.entities import (
     AnalysisRun, Chunk, Claim, Document, Finding, PairComparison, Rule, Source,
 )
 from app.services.analysis.candidates import retrieve_candidate_pairs
-from app.services.analysis.comparator import compare_claims
+from app.services.analysis.comparator import compare_claims, rules_can_decide
 from app.services.analysis.semantic import compare_with_llm
-from app.services.claims.extractor import parse_sentence
-from app.services.claims.llm_extractor import extract_statements
+from app.services.claims.llm_extractor import extract_statements, statement_fields
 from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.checker import find_violations
 from app.services.rules.store import RULES_SOURCE_TYPE
@@ -180,6 +179,8 @@ def run_analysis(
             _ordered(pair.first, pair.second)
             for pair in candidates[: settings.max_pairs]
             if frozenset((pair.first.id, pair.second.id)) not in already_flagged
+            # Pairs the rules can evaluate were decided above, conflict or not.
+            and not rules_can_decide(pair.first, pair.second)
         }
         ordered_pairs = sorted(pairs, key=lambda pair: (pair[0].id, pair[1].id))
         progress.update(candidate_pair_count=len(ordered_pairs), pair_limit_reached=limit_reached)
@@ -315,27 +316,14 @@ def _extract_statements(session, project_id, llm, embed, embedding_model, progre
         ]
         vectors = embed([s.text for s in new]) if new else []
         for statement, vector in zip(new, vectors):
-            parsed = parse_sentence(statement.text)
-            structure = parsed.entity_fields() if parsed else {}
             chunk.claims.append(
                 Claim(
                     id=str(uuid4()),
-                    text=statement.text,
-                    category=statement.category,
-                    subject=statement.subject,
-                    predicate="states",
-                    value=structure.get("value") or statement.value,
+                    **statement_fields(statement),
                     start_offset=chunk.start_offset + statement.start_offset,
                     end_offset=chunk.start_offset + statement.end_offset,
-                    confidence=0.7,
                     page_number=chunk.page_number,
                     section=chunk.section,
-                    unit=structure.get("unit"),
-                    normalized_value=structure.get("normalized_value"),
-                    value_kind=structure.get("value_kind") or "statement",
-                    dimension=structure.get("dimension"),
-                    bound=structure.get("bound"),
-                    key_terms=structure.get("key_terms"),
                     embedding=vector,
                     embedding_model=embedding_model,
                 )

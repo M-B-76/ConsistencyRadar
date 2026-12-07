@@ -34,23 +34,51 @@ DATASET_PATH = Path(__file__).parents[1] / "datasets" / "contradictions.json"
 Detector = Callable[[list[list[Claim]]], bool]
 
 
-def claims_for_case(case: dict) -> list[list[Claim]]:
-    """Extract claims from every document of a case, grouped per document."""
+def claims_for_case(case: dict, llm=None) -> list[list[Claim]]:
+    """Extract claims from every document of a case, grouped per document.
+
+    With ``llm``, statements the model finds (and that appear verbatim) are
+    added, as the analysis does with LLM claim extraction enabled.
+    """
     grouped: list[list[Claim]] = []
     for doc_index, text in enumerate(case["documents"]):
-        grouped.append(
-            [
-                Claim(
-                    id=f"{case['id']}-{doc_index}-{claim_index}",
-                    chunk_id=f"chunk-{doc_index}",
-                    **candidate.entity_fields(),
-                    start_offset=candidate.start_offset,
-                    end_offset=candidate.end_offset,
-                )
-                for claim_index, candidate in enumerate(extract_claims(text))
-            ]
-        )
+        claims = [
+            Claim(
+                id=f"{case['id']}-{doc_index}-{claim_index}",
+                chunk_id=f"chunk-{doc_index}",
+                **candidate.entity_fields(),
+                start_offset=candidate.start_offset,
+                end_offset=candidate.end_offset,
+            )
+            for claim_index, candidate in enumerate(extract_claims(text))
+        ]
+        if llm is not None:
+            claims += _llm_statements(case["id"], doc_index, text, claims, llm)
+        grouped.append(claims)
     return grouped
+
+
+def _llm_statements(case_id: str, doc_index: int, text: str, existing: list[Claim], llm) -> list[Claim]:
+    from app.services.claims.llm_extractor import extract_statements, statement_fields
+
+    try:
+        statements, _rejected = extract_statements(text, llm)
+    except ValueError:
+        return []
+    added = []
+    for index, statement in enumerate(statements):
+        if any(statement.start_offset < c.end_offset and c.start_offset < statement.end_offset for c in existing):
+            continue
+        added.append(
+            Claim(
+                id=f"{case_id}-{doc_index}-llm{index}",
+                chunk_id=f"chunk-{doc_index}",
+                **statement_fields(statement),
+                start_offset=statement.start_offset,
+                end_offset=statement.end_offset,
+            )
+        )
+    return added
 
 
 def deterministic_detector(claims_by_document: list[list[Claim]]) -> bool:
@@ -58,35 +86,47 @@ def deterministic_detector(claims_by_document: list[list[Claim]]) -> bool:
     return bool(compare_claims(claims))
 
 
-def llm_detector(provider_name: str) -> Detector:
+def llm_pipeline(provider_name: str, extraction: bool = True):
+    """(detector, claim builder) mirroring the API's hybrid analysis with an LLM provider."""
+    from app.services.analysis.comparator import rules_can_decide
     from app.services.analysis.semantic import compare_with_llm
     from app.services.llm.provider import AzureOpenAIProvider, OllamaChatProvider
 
     provider = AzureOpenAIProvider() if provider_name == "azure" else OllamaChatProvider()
 
     def detect(claims_by_document: list[list[Claim]]) -> bool:
-        # Mirror the product's hybrid analysis: rules first, the model for the rest.
+        # Rules first; the model only judges pairs the rules cannot evaluate.
         if deterministic_detector(claims_by_document):
             return True
         for index, first_document in enumerate(claims_by_document):
             for second_document in claims_by_document[index + 1 :]:
                 for first in first_document:
                     for second in second_document:
+                        if rules_can_decide(first, second):
+                            continue
                         decision = compare_with_llm(first, second, provider)
                         if decision.relationship != "unrelated":
                             return True
         return False
 
-    return detect
+    def build(case: dict) -> list[list[Claim]]:
+        return claims_for_case(case, provider if extraction else None)
+
+    return detect, build
 
 
-def run_benchmark(cases: list[dict], detector: Detector) -> dict:
+def run_benchmark(
+    cases: list[dict],
+    detector: Detector,
+    claim_builder: Callable[[dict], list[list[Claim]]] = claims_for_case,
+) -> dict:
     results = []
     for case in cases:
         started = time.perf_counter()
-        claims_by_document = claims_for_case(case)
         error = None
+        claims_by_document = [[] for _ in case["documents"]]
         try:
+            claims_by_document = claim_builder(case)
             detected = detector(claims_by_document)
         except Exception as exc:  # an LLM failure counts as "not detected"
             detected, error = False, str(exc)
@@ -190,11 +230,18 @@ def main() -> None:
     parser.add_argument(
         "--max-fpr", type=float, help="Exit with an error if the false-positive rate exceeds this."
     )
+    parser.add_argument(
+        "--no-llm-extraction", action="store_true",
+        help="With an LLM provider, compare only rule-extracted claims.",
+    )
     args = parser.parse_args()
 
     cases = json.loads(args.dataset.read_text(encoding="utf-8"))
-    detector = deterministic_detector if args.provider == "deterministic" else llm_detector(args.provider)
-    report = run_benchmark(cases, detector)
+    if args.provider == "deterministic":
+        report = run_benchmark(cases, deterministic_detector)
+    else:
+        detector, builder = llm_pipeline(args.provider, extraction=not args.no_llm_extraction)
+        report = run_benchmark(cases, detector, builder)
     _print_report(report, args.provider)
 
     if args.output:

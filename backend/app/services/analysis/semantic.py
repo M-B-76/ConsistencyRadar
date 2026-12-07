@@ -24,10 +24,19 @@ def compare_with_llm(
         {
             "role": "system",
             "content": (
-                "Classify the relationship between two claims. Return JSON only with "
-                "relationship (contradiction, potential_inconsistency, unrelated), "
-                "severity (CRITICAL, HIGH, MEDIUM, LOW, INFO), confidence (0 to 1), "
-                "and explanation. Do not invent evidence."
+                "You compare two claims taken from documents and decide whether they can "
+                "both be true at the same time. Use exactly one relationship:\n"
+                "- contradiction: they cannot both be true (different values for the same "
+                "thing, opposite requirements, incompatible facts).\n"
+                "- potential_inconsistency: they probably conflict, but it depends on "
+                "context that is not given.\n"
+                "- unrelated: they are about different things, OR they are consistent: the "
+                "same value in other words or units, a value within a stated limit, a "
+                "compatible minimum and maximum, or one claim restating or adding detail "
+                "to the other.\n"
+                "Return JSON only with relationship, severity (CRITICAL, HIGH, MEDIUM, LOW, "
+                "INFO), confidence (0 to 1), and explanation (one sentence). Do not invent "
+                "evidence."
             ),
         },
         {

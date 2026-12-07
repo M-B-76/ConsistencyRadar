@@ -223,3 +223,14 @@ structure_of = _structure
 same_attribute = _same_attribute
 comparable_dimensions = _comparable
 sortable_value = _sortable
+
+
+def rules_can_decide(first: Claim, second: Claim) -> bool:
+    """True when both claims state comparable values for the same attribute.
+
+    The deterministic comparison is then authoritative, whatever it concluded:
+    equal values in other units, or a value inside a stated limit, are not
+    conflicts, and the model is not asked to second-guess that.
+    """
+    a, b = _structure(first), _structure(second)
+    return bool(a and b and _comparable(a, b) and _same_attribute(a, b))
