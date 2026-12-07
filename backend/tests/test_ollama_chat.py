@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.services.llm.provider import OllamaChatProvider
@@ -6,7 +8,10 @@ from app.services.llm.provider import OllamaChatProvider
 def test_ollama_chat_provider_returns_message_content() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url == httpx.URL("http://ollama-host:11434/api/chat")
-        assert request.read()
+        body = json.loads(request.read())
+        assert body["format"] == "json"
+        assert body["options"] == {"temperature": 0, "num_ctx": 2048}
+        assert body["keep_alive"] == "30m"
         return httpx.Response(200, json={"message": {"content": '{"relationship":"unrelated"}'}})
 
     provider = OllamaChatProvider(

@@ -72,6 +72,8 @@ class Chunk(Base):
     section: Mapped[str | None] = mapped_column(String(300), nullable=True)
     embedding: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
     embedding_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Model that already extracted statements from this chunk (LLM extraction).
+    llm_extraction_model: Mapped[str | None] = mapped_column(String(150), nullable=True)
     document: Mapped[Document] = relationship(back_populates="chunks")
     claims: Mapped[list["Claim"]] = relationship(
         back_populates="chunk", cascade="all, delete-orphan"

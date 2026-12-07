@@ -36,6 +36,8 @@ from app.models.entities import (
 from app.services.analysis.candidates import retrieve_candidate_pairs
 from app.services.analysis.comparator import compare_claims
 from app.services.analysis.semantic import compare_with_llm
+from app.services.claims.extractor import parse_sentence
+from app.services.claims.llm_extractor import extract_statements
 from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.checker import find_violations
 from app.services.rules.store import RULES_SOURCE_TYPE
@@ -53,6 +55,7 @@ class AnalysisSettings:
     similarity_threshold: float = 0.35
     max_pairs: int = 500
     timeout_seconds: float = 1800.0
+    llm_claim_extraction: bool = True
 
     @classmethod
     def from_environment(cls) -> "AnalysisSettings":
@@ -60,6 +63,8 @@ class AnalysisSettings:
             similarity_threshold=float(os.getenv("CLAIM_SIMILARITY_THRESHOLD", "0.35")),
             max_pairs=int(os.getenv("ANALYSIS_MAX_PAIRS", "500")),
             timeout_seconds=timeout_from_environment("ANALYSIS_TIMEOUT_SECONDS", 1800.0),
+            llm_claim_extraction=os.getenv("LLM_CLAIM_EXTRACTION", "true").lower()
+            not in {"0", "false", "no", "off"},
         )
         if settings.max_pairs < 1:
             raise ValueError("ANALYSIS_MAX_PAIRS must be positive.")
@@ -122,11 +127,17 @@ def run_analysis(
     llm_factory: Callable[[str], LLMProvider],
     run: AnalysisRun | None = None,
     settings: AnalysisSettings | None = None,
+    embed: Callable[[list[str]], list[list[float]]] | None = None,
+    embedding_model: str | None = None,
 ) -> None:
     """Analyze a project and store new findings. Raises on failure."""
     settings = settings or AnalysisSettings.from_environment()
     deadline = time.monotonic() + settings.timeout_seconds
     progress = _Progress(session, run)
+    llm = llm_factory(provider) if provider != "deterministic" else None
+
+    if llm is not None and settings.llm_claim_extraction and embed is not None:
+        _extract_statements(session, project_id, llm, embed, embedding_model, progress, deadline)
 
     progress.phase("loading_claims")
     claims = session.scalars(
@@ -156,8 +167,7 @@ def run_analysis(
             progress.update(progress_current=index)
 
     timed_out = False
-    if provider != "deterministic":
-        llm = llm_factory(provider)
+    if llm is not None:
         model = getattr(llm, "model_name", "") or provider
 
         progress.phase("retrieval")
@@ -261,6 +271,81 @@ def run_analysis(
             f"{run.progress_current if run else '?'} of {run.progress_total if run else '?'} pairs. "
             "Findings and comparisons so far were saved; start the analysis again to continue."
         )
+
+
+def _extract_statements(session, project_id, llm, embed, embedding_model, progress, deadline) -> None:
+    """Add LLM-extracted statements for chunks this model has not processed yet."""
+    model = getattr(llm, "model_name", "") or "llm"
+    chunks = session.scalars(
+        select(Chunk)
+        .join(Chunk.document)
+        .join(Document.source)
+        .where(
+            Source.project_id == project_id,
+            Source.source_type != RULES_SOURCE_TYPE,
+            Source.superseded_at.is_(None),
+            (Chunk.llm_extraction_model.is_(None)) | (Chunk.llm_extraction_model != model),
+        )
+        .order_by(Chunk.document_id, Chunk.sequence)
+    ).all()
+    if not chunks:
+        return
+    progress.phase("semantic_extraction", total=len(chunks))
+    added = rejected = 0
+    for index, chunk in enumerate(chunks, start=1):
+        if time.monotonic() > deadline:
+            raise AnalysisTimeout(
+                f"Analysis exceeded ANALYSIS_TIMEOUT_SECONDS while extracting claims "
+                f"({index - 1} of {len(chunks)} chunks done). Start the analysis again to continue."
+            )
+        try:
+            statements, dropped = extract_statements(chunk.content, llm)
+        except ValueError:
+            rejected += 1  # malformed answer: leave the chunk for a later run
+            progress.update(progress_current=index)
+            continue
+        rejected += dropped
+        existing = [
+            (claim.start_offset - chunk.start_offset, claim.end_offset - chunk.start_offset)
+            for claim in chunk.claims
+        ]
+        new = [
+            s for s in statements
+            if not any(s.start_offset < end and start < s.end_offset for start, end in existing)
+        ]
+        vectors = embed([s.text for s in new]) if new else []
+        for statement, vector in zip(new, vectors):
+            parsed = parse_sentence(statement.text)
+            structure = parsed.entity_fields() if parsed else {}
+            chunk.claims.append(
+                Claim(
+                    id=str(uuid4()),
+                    text=statement.text,
+                    category=statement.category,
+                    subject=statement.subject,
+                    predicate="states",
+                    value=structure.get("value") or statement.value,
+                    start_offset=chunk.start_offset + statement.start_offset,
+                    end_offset=chunk.start_offset + statement.end_offset,
+                    confidence=0.7,
+                    page_number=chunk.page_number,
+                    section=chunk.section,
+                    unit=structure.get("unit"),
+                    normalized_value=structure.get("normalized_value"),
+                    value_kind=structure.get("value_kind") or "statement",
+                    dimension=structure.get("dimension"),
+                    bound=structure.get("bound"),
+                    key_terms=structure.get("key_terms"),
+                    embedding=vector,
+                    embedding_model=embedding_model,
+                )
+            )
+            added += 1
+        chunk.llm_extraction_model = model
+        progress.timings["llm_claims_added"] = added
+        progress.timings["llm_claims_rejected"] = rejected
+        progress.update(progress_current=index)
+    session.commit()
 
 
 def _ordered(first: Claim, second: Claim) -> tuple[Claim, Claim]:

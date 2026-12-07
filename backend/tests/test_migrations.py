@@ -6,9 +6,20 @@ from fastapi import UploadFile
 from sqlalchemy import create_engine, inspect
 from starlette.datastructures import Headers
 
-from app.core.database import BASELINE_REVISION
+from alembic.script import ScriptDirectory
+from alembic.config import Config
+
+from app.core.database import MIGRATIONS_PATH
 from app.services.ingestion.service import IngestionService
 from app.services.storage.local import LocalSourceStorage
+
+def _head() -> str:
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS_PATH))
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
+HEAD = _head()
 
 # The schema as it was before migrations and before later column additions.
 LEGACY_SCHEMA = """
@@ -51,7 +62,7 @@ def test_new_database_is_created_by_migrations(tmp_path) -> None:
     service = _service(tmp_path, "new.db")
     service.dispose()
 
-    assert _revision(tmp_path / "new.db") == BASELINE_REVISION
+    assert _revision(tmp_path / "new.db") == HEAD
     tables = set(inspect(create_engine(f"sqlite:///{(tmp_path / 'new.db').as_posix()}")).get_table_names())
     assert {"projects", "claims", "findings", "rules", "pair_comparisons", "alembic_version"} <= tables
 
@@ -75,7 +86,7 @@ def test_legacy_database_is_upgraded_and_keeps_its_data(tmp_path) -> None:
     finally:
         service.dispose()
 
-    assert _revision(tmp_path / "legacy.db") == BASELINE_REVISION
+    assert _revision(tmp_path / "legacy.db") == HEAD
     columns = {c["name"] for c in inspect(create_engine(f"sqlite:///{(tmp_path / 'legacy.db').as_posix()}")).get_columns("claims")}
     assert {"section", "normalized_value", "key_terms"} <= columns
 
@@ -84,4 +95,4 @@ def test_initialization_is_idempotent(tmp_path) -> None:
     _service(tmp_path, "twice.db").dispose()
     _service(tmp_path, "twice.db").dispose()
 
-    assert _revision(tmp_path / "twice.db") == BASELINE_REVISION
+    assert _revision(tmp_path / "twice.db") == HEAD

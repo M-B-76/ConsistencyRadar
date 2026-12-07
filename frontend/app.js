@@ -484,6 +484,7 @@ $("analyze").addEventListener("click", async () => {
 
 const PHASE_LABELS = {
   queued: "Queued",
+  semantic_extraction: "Extracting statements with the model",
   loading_claims: "Loading claims",
   deterministic: "Comparing values",
   compliance: "Checking compliance rules",

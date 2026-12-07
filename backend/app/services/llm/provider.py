@@ -88,6 +88,13 @@ class OllamaChatProvider:
             base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
         ).rstrip("/")
         self.model_name = model_name or os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b")
+        # A small context window keeps the KV cache small, so more of the model
+        # fits in GPU memory: on a 7B model split across GPU and CPU this took
+        # generation from 0.3 to ~10 tokens/s. Claim comparisons need < 1k tokens.
+        self.num_ctx = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
+        if self.num_ctx < 512:
+            raise ValueError("OLLAMA_NUM_CTX must be at least 512.")
+        self.keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
         self._client = client or httpx.Client(
             timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 120.0)
         )
@@ -96,7 +103,16 @@ class OllamaChatProvider:
         try:
             response = self._client.post(
                 f"{self.base_url}/api/chat",
-                json={"model": self.model_name, "messages": messages, "stream": False},
+                json={
+                    "model": self.model_name,
+                    "messages": messages,
+                    "stream": False,
+                    # Constrain output to valid JSON and make answers repeatable.
+                    "format": "json",
+                    "options": {"temperature": 0, "num_ctx": self.num_ctx},
+                    # Keep the model loaded between comparisons of a run.
+                    "keep_alive": self.keep_alive,
+                },
             )
             response.raise_for_status()
             content = response.json()["message"]["content"]

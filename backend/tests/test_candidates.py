@@ -3,14 +3,14 @@ from types import SimpleNamespace
 from app.services.analysis.candidates import retrieve_candidate_pairs
 
 
-def claim(claim_id: str, document_id: str, embedding):
-    return SimpleNamespace(id=claim_id, embedding=embedding, chunk=SimpleNamespace(document_id=document_id))
+def claim(claim_id: str, chunk_id: str, embedding):
+    return SimpleNamespace(id=claim_id, embedding=embedding, chunk_id=chunk_id)
 
 
-def test_only_cross_document_pairs_above_threshold_are_returned() -> None:
+def test_only_pairs_from_different_chunks_above_threshold_are_returned() -> None:
     claims = [
         claim("a", "doc1", [1.0, 0.0]),
-        claim("b", "doc1", [1.0, 0.0]),  # same document as a: never paired with a
+        claim("b", "doc1", [1.0, 0.0]),  # same chunk as a: never paired with a
         claim("c", "doc2", [0.9, 0.1]),
         claim("d", "doc2", [0.0, 1.0]),  # orthogonal to a and b
     ]

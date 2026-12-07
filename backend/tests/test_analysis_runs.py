@@ -45,7 +45,9 @@ class FakeLLM:
 
 
 @pytest.fixture
-def make_service(tmp_path):
+def make_service(tmp_path, monkeypatch):
+    # These tests count comparison calls; LLM claim extraction has its own tests.
+    monkeypatch.setenv("LLM_CLAIM_EXTRACTION", "false")
     services = []
 
     def factory(llm=None):

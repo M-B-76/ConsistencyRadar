@@ -310,7 +310,11 @@ class IngestionService:
         with self._session_factory() as session:
             if session.get(Project, project_id) is None:
                 raise KeyError(project_id)
-            run_analysis(session, project_id, provider, self._llm_factory, settings=settings)
+            run_analysis(
+                session, project_id, provider, self._llm_factory, settings=settings,
+                embed=self._embedding_provider.embed_many,
+                embedding_model=self._embedding_provider.model_name,
+            )
         return self.list_findings(project_id)
 
     def create_analysis_run(self, project_id: str, provider: str) -> AnalysisRunResponse:
@@ -357,7 +361,11 @@ class IngestionService:
             run.started_at = run.updated_at = datetime.now(timezone.utc)
             session.commit()
             try:
-                run_analysis(session, run.project_id, run.provider, self._llm_factory, run=run)
+                run_analysis(
+                    session, run.project_id, run.provider, self._llm_factory, run=run,
+                    embed=self._embedding_provider.embed_many,
+                    embedding_model=self._embedding_provider.model_name,
+                )
             except Exception as error:
                 session.rollback()
                 run = session.get(AnalysisRun, run_id)

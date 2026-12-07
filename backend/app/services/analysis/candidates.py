@@ -24,7 +24,11 @@ def retrieve_candidate_pairs(
     threshold: float = 0.35,
     max_pairs: int = 500,
 ) -> list[ClaimPair]:
-    """Return the most similar cross-document claim pairs, best first.
+    """Return the most similar claim pairs from different chunks, best first.
+
+    Pairs within one document are included: contradictions often sit in two
+    sections of the same report. Claims in the same chunk are not paired, as
+    neighbouring sentences mostly elaborate on each other.
 
     Claims without an embedding, or whose embedding dimension differs from the
     project's most common one (e.g. after switching embedding model), are skipped.
@@ -45,7 +49,7 @@ def retrieve_candidate_pairs(
     vectors = np.asarray([claim.embedding for claim in usable], dtype=np.float32)
     norms = np.linalg.norm(vectors, axis=1, keepdims=True)
     vectors = np.divide(vectors, norms, out=np.zeros_like(vectors), where=norms > 0)
-    documents = np.asarray([claim.chunk.document_id for claim in usable])
+    chunks = np.asarray([claim.chunk_id for claim in usable])
 
     rows: list[np.ndarray] = []
     cols: list[np.ndarray] = []
@@ -56,7 +60,7 @@ def retrieve_candidate_pairs(
         col_index = np.arange(len(usable))[None, :]
         mask = (
             (col_index > row_index)  # each unordered pair once, no self-pairs
-            & (documents[start : start + block.shape[0], None] != documents[None, :])
+            & (chunks[start : start + block.shape[0], None] != chunks[None, :])
             & (block >= threshold)
         )
         block_rows, block_cols = np.nonzero(mask)
