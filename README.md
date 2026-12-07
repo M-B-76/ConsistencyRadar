@@ -56,6 +56,16 @@ HTML files (text in UTF-8, with a Windows-1252 fallback). Page numbers (PDF)
 and section headings (Markdown, HTML, DOCX heading styles) are kept on chunks
 and claims; HTML scripts, styles, and navigation are skipped, and table rows
 are kept as `cell | cell` lines.
+
+Configuration files (JSON, YAML, TOML, `.env`, INI/CFG) are flattened into
+`key.path = value` lines, each a configuration claim: `auth.password.minLength = 8`
+can violate a rule or contradict a README, and two files setting the same key
+to different text values (`database.engine = mysql` vs `postgresql`) conflict.
+OpenAPI/Swagger documents are summarised per operation (`POST /users required
+fields = email, username`, field constraints, responses, security). Values of
+secret-looking keys and credentials in URLs are redacted from the extracted
+text; the original file is stored as uploaded. The CLI skips dependency and
+build folders (`node_modules`, `venv`, `dist`, ...), lock files, and files over 5 MB.
 Projects and parsed documents are persisted in SQLite by default. Set the
 `DATABASE_URL` environment variable to use another SQLAlchemy-supported
 database; for PostgreSQL install the `postgres` extra

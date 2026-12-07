@@ -53,10 +53,10 @@ def run_check(args) -> int:
     workdir = Path(tempfile.mkdtemp(prefix="consistency-radar-check-"))
     os.environ["EMBEDDING_PROVIDER"] = "hash"
     from app.services.ingestion.service import IngestionService
-    from app.services.parsing.parser import SUPPORTED_TYPES
+    from app.services.parsing.parser import SUPPORTED_TYPES, source_type_for
     from app.services.storage.local import LocalSourceStorage
 
-    files = _collect(args.paths, set(SUPPORTED_TYPES))
+    files = _collect(args.paths, source_type_for)
     if not files:
         print("No supported files found (" + ", ".join(sorted(SUPPORTED_TYPES)) + ").", file=sys.stderr)
         return EXIT_ERROR
@@ -95,16 +95,36 @@ def run_check(args) -> int:
     return EXIT_OK
 
 
-def _collect(paths: list[Path], extensions: set[str]) -> list[Path]:
+# Dependency, build, and tool folders: generated content, not project knowledge.
+SKIPPED_DIRECTORIES = {
+    "node_modules", "vendor", "venv", "env", "__pycache__", "dist", "build", "target",
+    "site-packages", "bower_components", "coverage", "htmlcov",
+}
+# Lock files and other generated files that would only add noise.
+SKIPPED_FILES = {
+    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "composer.lock",
+    "cargo.lock", "pipfile.lock", "tsconfig.tsbuildinfo",
+}
+MAX_FILE_BYTES = 5 * 1024 * 1024
+
+
+def _collect(paths: list[Path], type_of) -> list[Path]:
+    def wanted(file: Path, root: Path | None) -> bool:
+        if not file.is_file() or type_of(file.name) is None:
+            return False
+        if file.name.lower() in SKIPPED_FILES or file.stat().st_size > MAX_FILE_BYTES:
+            return False
+        if root is not None:
+            folders = file.relative_to(root).parts[:-1]
+            if any(part.startswith(".") or part.lower() in SKIPPED_DIRECTORIES for part in folders):
+                return False
+        return True
+
     files: list[Path] = []
     for path in paths:
         if path.is_dir():
-            files.extend(
-                p for p in sorted(path.rglob("*"))
-                if p.is_file() and p.suffix.lower() in extensions
-                and not any(part.startswith(".") for part in p.relative_to(path).parts)
-            )
-        elif path.is_file() and path.suffix.lower() in extensions:
+            files.extend(p for p in sorted(path.rglob("*")) if wanted(p, path))
+        elif wanted(path, None):
             files.append(path)
     unique, seen = [], set()
     for file in files:

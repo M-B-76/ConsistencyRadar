@@ -131,7 +131,8 @@ _COUNT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _BARE_NUMBER_PATTERN = re.compile(rf"(?<![\w.])(?P<num>{_NUMBER})(?!\w|\.\d)", re.IGNORECASE)
-_CONFIG_LINE_PATTERN = re.compile(r"^\s*(?P<key>[A-Za-z_][\w .-]*?)\s*[=:]\s*(?P<value>\S.*?)\s*$")
+_CONFIG_LINE_PATTERN = re.compile(r"^\s*(?P<key>[A-Za-z_][\w .\-/{}]*?)\s*[=:]\s*(?P<value>\S.*?)\s*$")
+_MAX_TEXT_VALUE = 120
 
 _STOPWORDS = frozenset(
     """
@@ -152,7 +153,8 @@ _SYNONYMS = {
 _IMPLIED_TERMS = {"count:character": "length"}
 
 
-def extract_claims(text: str) -> list[ClaimCandidate]:
+def extract_claims(text: str, config: bool = False) -> list[ClaimCandidate]:
+    """Extract claims; ``config`` marks text of ``key = value`` lines from a config file."""
     claims: list[ClaimCandidate] = []
     for match in _SENTENCE_PATTERN.finditer(text):
         raw = match.group()
@@ -160,7 +162,7 @@ def extract_claims(text: str) -> list[ClaimCandidate]:
         if not sentence:
             continue
         start = match.start() + len(raw) - len(raw.lstrip())
-        candidate = parse_sentence(sentence)
+        candidate = parse_sentence(sentence, config=config)
         if candidate is None:
             continue
         claims.append(
@@ -175,13 +177,23 @@ def extract_claims(text: str) -> list[ClaimCandidate]:
     return claims
 
 
-def parse_sentence(sentence: str) -> ClaimCandidate | None:
-    """Return a claim for one sentence (offsets relative to it), or None."""
+def parse_sentence(sentence: str, config: bool = False) -> ClaimCandidate | None:
+    """Return a claim for one sentence (offsets relative to it), or None.
+
+    With ``config``, the sentence is a ``key = value`` line from a configuration
+    file: the value is read from the right-hand side only, and a text value
+    (``engine = mysql``) also makes a claim.
+    """
     lowered = sentence.lower()
     category = _category(lowered)
-    is_config = bool(_CONFIG_LINE_PATTERN.match(sentence))
+    config_line = _CONFIG_LINE_PATTERN.match(sentence)
+    is_config = bool(config_line)
     has_claim_language = category is not None or is_config
-    value = _find_value(sentence, has_claim_language)
+    if config and config_line:
+        category = None
+        value = _config_value(sentence, config_line)
+    else:
+        value = _find_value(sentence, has_claim_language)
     if value is None:
         return None
 
@@ -204,9 +216,25 @@ def parse_sentence(sentence: str) -> ClaimCandidate | None:
         normalized_value=value.normalized,
         value_kind=value.kind,
         dimension=value.dimension,
-        bound=_bound(lowered, value.start, value.end),
-        key_terms=_key_terms(sentence, value),
+        bound=_bound(sentence, value.start, value.end),
+        key_terms=_config_key_terms(config_line.group("key"))
+        if config and config_line
+        else _key_terms(sentence, value),
     )
+
+
+def _config_value(sentence: str, match: re.Match) -> _Value | None:
+    start = match.start("value")
+    found = _find_value(sentence[start:], has_claim_language=True)
+    if found is not None:
+        return _Value(
+            found.start + start, found.end + start, found.text, found.kind, found.dimension,
+            found.normalized, found.unit, found.name,
+        )
+    text = match.group("value").strip()
+    if len(text) > _MAX_TEXT_VALUE:
+        return None
+    return _Value(start, start + len(text), text, "text", "text", " ".join(text.lower().split()), None)
 
 
 def _find_value(sentence: str, has_claim_language: bool) -> _Value | None:
@@ -272,13 +300,18 @@ def _quantity_value(match: re.Match) -> _Value:
                   f"{dimension}{per}", _format(number * factor), canonical)
 
 
+def _humanize(text: str) -> str:
+    """Split identifiers into words: ``minLength`` / ``min_length`` -> ``min length``."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " ")
+
+
 def _bound(sentence: str, value_start: int, value_end: int) -> str:
-    before = sentence[:value_start]
-    after = sentence[value_end:]
+    before = _humanize(sentence[:value_start]).lower()
+    after = _humanize(sentence[value_end:]).lower()
     negated = bool(re.search(r"\b(?:not|no|never)\b", before))
-    if re.search(r"\b(?:at least|minimum|no less than|not less than|no fewer than|not fewer than)\b", before):
+    if re.search(r"\b(?:at least|minimum|min|no less than|not less than|no fewer than|not fewer than)\b", before):
         return "min"
-    if re.search(r"\b(?:at most|maximum|up to|no more than|not more than|within)\b", before):
+    if re.search(r"\b(?:at most|maximum|max|up to|no more than|not more than|within)\b", before):
         return "max"
     if re.search(r"\b(?:more|greater|longer) than\b|\b(?:exceeds?|over|above)\b", before):
         return "max" if negated else "min"
@@ -295,7 +328,7 @@ def _bound(sentence: str, value_start: int, value_end: int) -> str:
 
 def _key_terms(sentence: str, value: _Value) -> tuple[str, ...]:
     remainder = sentence[: value.start] + " " + sentence[value.end :]
-    words = re.findall(r"[a-z]+", remainder.lower().replace("_", " "))
+    words = re.findall(r"[a-z]+", _humanize(remainder).lower())
     terms = {_stem(word) for word in words if word not in _STOPWORDS and len(word) > 1}
     terms.discard("")
     if value.name:
@@ -306,9 +339,16 @@ def _key_terms(sentence: str, value: _Value) -> tuple[str, ...]:
     return tuple(sorted(terms))
 
 
-def _stem(word: str) -> str:
+def _config_key_terms(key: str) -> tuple[str, ...]:
+    """Every word of a configuration key: keys are exact identifiers, so words that
+    are filler in prose ("required", "min", "max") distinguish settings here."""
+    words = re.findall(r"[a-z0-9]+", _humanize(key).lower())
+    return tuple(sorted({_stem(word, keep_stopwords=True) for word in words if len(word) > 1}))
+
+
+def _stem(word: str, keep_stopwords: bool = False) -> str:
     word = _SYNONYMS.get(word, word)
-    if word in _STOPWORDS:
+    if word in _STOPWORDS and not keep_stopwords:
         return ""
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"

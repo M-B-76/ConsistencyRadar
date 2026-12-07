@@ -117,6 +117,9 @@ def _same_attribute(first: _Structure, second: _Structure) -> bool:
     a, b = first.terms, second.terms
     if not a or not b:
         return False
+    if first.kind == "text" and second.kind == "text":
+        # Text-valued settings come from configuration keys: only the same key matches.
+        return a == b
     if a == b:
         return True
     shared = a & b

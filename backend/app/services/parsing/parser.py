@@ -17,6 +17,8 @@ import zipfile
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from app.services.parsing.config import is_openapi, load_config, render_config, render_openapi
+
 
 SUPPORTED_TYPES = {
     ".txt": "txt",
@@ -26,7 +28,24 @@ SUPPORTED_TYPES = {
     ".docx": "docx",
     ".html": "html",
     ".htm": "html",
+    ".json": "json",
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".toml": "toml",
+    ".env": "env",
+    ".ini": "ini",
+    ".cfg": "ini",
 }
+# Source types whose text is ``key = value`` configuration lines.
+CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi"}
+
+
+def source_type_for(filename: str) -> str | None:
+    """The source type for a filename, including dotfiles such as ``.env.production``."""
+    name = PurePath(filename).name.lower()
+    if name == ".env" or name.startswith(".env."):
+        return "env"
+    return SUPPORTED_TYPES.get(PurePath(name).suffix)
 
 
 @dataclass(frozen=True)
@@ -37,6 +56,8 @@ class ParsedDocument:
     """Start offset of each page in ``content`` (PDF only, 1 entry per page)."""
     section_offsets: list[tuple[int, str]] = field(default_factory=list)
     """(start offset, heading) for each section, in document order."""
+    detected_type: str | None = None
+    """A more specific type found in the content (e.g. ``openapi`` for a YAML file)."""
 
     def page_at(self, offset: int) -> int | None:
         """Return the 1-based page containing ``offset``, or None for unpaged sources."""
@@ -53,9 +74,9 @@ class ParsedDocument:
 
 def parse_source(filename: str, content: bytes) -> ParsedDocument:
     """Parse a supported source into text with page and section provenance."""
-    extension = PurePath(filename).suffix.lower()
-    source_type = SUPPORTED_TYPES.get(extension)
+    source_type = source_type_for(filename)
     if source_type is None:
+        extension = PurePath(filename).suffix.lower()
         supported = ", ".join(sorted(SUPPORTED_TYPES))
         raise ValueError(f"Unsupported file type '{extension or 'unknown'}'. Supported: {supported}.")
 
@@ -67,7 +88,18 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
         return _parse_html(_decode_text(content))
     if source_type == "docx":
         return _parse_docx(content)
+    if source_type in CONFIG_TYPES:
+        return _parse_config(source_type, _decode_text(content))
     return _parse_pdf(content)
+
+
+def _parse_config(kind: str, text: str) -> ParsedDocument:
+    data = load_config(kind, text)
+    if is_openapi(data):
+        rendered, sections = render_openapi(data)
+        return ParsedDocument(rendered, section_offsets=sections, detected_type="openapi")
+    rendered, sections = render_config(data)
+    return ParsedDocument(rendered, section_offsets=sections)
 
 
 def _decode_text(content: bytes) -> str:

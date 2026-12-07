@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from pathlib import PurePath
 import time
 from uuid import uuid4
 
@@ -35,7 +34,7 @@ from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analys
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
 from app.services.parsing.chunker import chunk_text
-from app.services.parsing.parser import SUPPORTED_TYPES, parse_source
+from app.services.parsing.parser import CONFIG_TYPES, parse_source, source_type_for
 from app.services.embeddings.provider import (
     EmbeddingProvider,
     cosine_similarity,
@@ -104,7 +103,7 @@ class IngestionService:
         filename = upload.filename or ""
         raw_content = await upload.read()
         parsed = parse_source(filename, raw_content)
-        source_type = self._source_type(filename)
+        source_type = parsed.detected_type or source_type_for(filename)
         content_hash = sha256(raw_content).hexdigest()
         timings["parse"] = _elapsed_ms(started)
 
@@ -113,7 +112,9 @@ class IngestionService:
         # Extract from the whole document, not per chunk: chunks overlap, so
         # per-chunk extraction stored overlapping sentences twice and could keep
         # sentences cut off at a chunk boundary.
-        candidates_by_chunk = _assign_to_chunks(extract_claims(parsed.content), chunks)
+        candidates_by_chunk = _assign_to_chunks(
+            extract_claims(parsed.content, config=source_type in CONFIG_TYPES), chunks
+        )
         timings["chunk_and_extract"] = _elapsed_ms(started)
 
         started = time.perf_counter()
@@ -745,11 +746,6 @@ class IngestionService:
             supersedes_id=source.supersedes_id,
             documents=[cls._document_response(document) for document in source.documents],
         )
-
-    @staticmethod
-    def _source_type(filename: str) -> str:
-        suffix = PurePath(filename).suffix.lower()
-        return SUPPORTED_TYPES[suffix]
 
 
 def _elapsed_ms(started: float) -> float:
