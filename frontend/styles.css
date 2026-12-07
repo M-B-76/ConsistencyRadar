@@ -100,6 +100,10 @@ textarea { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; c
 .evidence-text { font-size: 0.92rem; line-height: 1.7; padding: 16px 20px; white-space: pre-wrap; }
 .evidence-text mark { background: rgba(210, 153, 34, 0.35); border-radius: 3px; color: #f0f6fc; padding: 1px 2px; }
 .evidence-dialog > .link-button { margin: 0 20px 18px; padding: 0; }
+.run-history { color: #8b949e; font-size: 0.85rem; margin-top: 20px; }
+.run-history summary { cursor: pointer; }
+.run-history ol { margin: 8px 0 0; padding-left: 20px; }
+.run-history li { margin-bottom: 4px; }
 .group-findings { border-top: 1px solid #30363d; margin-top: 14px; padding-top: 14px; }
 .filters select { display: block; margin-top: 6px; min-width: 150px; }
 .filters .muted { font-size: 0.82rem; padding-bottom: 8px; }

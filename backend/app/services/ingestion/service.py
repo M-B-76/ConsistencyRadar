@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.core.database import create_session_factory, initialize_database
 from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
 from app.models.schemas import (
@@ -17,6 +17,7 @@ from app.models.schemas import (
     FindingGroupResponse,
     FindingSummaryResponse,
     AnalysisRunResponse,
+    AnalysisRunHistoryEntry,
     IngestionStats,
     ProjectResponse,
     RuleResponse,
@@ -435,6 +436,35 @@ class IngestionService:
             session.commit()
             return len(runs)
 
+    def list_analysis_runs(self, project_id: str, limit: int = 20) -> list[AnalysisRunHistoryEntry]:
+        """Recent runs, newest first, with the findings each created and resolved."""
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            runs = session.scalars(
+                select(AnalysisRun)
+                .where(AnalysisRun.project_id == project_id)
+                .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id)
+                .limit(limit)
+            ).all()
+            ids = [run.id for run in runs]
+            created = dict(session.execute(
+                select(Finding.run_id, func.count()).where(Finding.run_id.in_(ids)).group_by(Finding.run_id)
+            ).all())
+            resolved = dict(session.execute(
+                select(Finding.resolved_run_id, func.count())
+                .where(Finding.resolved_run_id.in_(ids))
+                .group_by(Finding.resolved_run_id)
+            ).all())
+            return [
+                AnalysisRunHistoryEntry(
+                    **self._analysis_run_response(run).model_dump(),
+                    new_findings=created.get(run.id, 0),
+                    resolved_findings=resolved.get(run.id, 0),
+                )
+                for run in runs
+            ]
+
     def get_analysis_run(self, project_id: str, run_id: str) -> AnalysisRunResponse:
         with self._session_factory() as session:
             run = session.scalar(
@@ -730,6 +760,8 @@ class IngestionService:
             or recommend_for_pair(finding.finding_type, finding.claim_a, finding.claim_b),
             resolution_note=finding.resolution_note,
             detector=detector_of(finding),
+            run_id=finding.run_id,
+            resolved_run_id=finding.resolved_run_id,
             outdated=any(
                 claim.chunk.document.source.superseded_at is not None
                 for claim in (finding.claim_a, finding.claim_b)

@@ -135,3 +135,20 @@ def test_resolved_issues_sort_last_and_explain_why() -> None:
     assert [group["status"] for group in groups] == ["needs_review", "resolved"]
     assert groups[0]["resolution_note"] is None
     assert "'old.md' version 1 was replaced" in groups[1]["resolution_note"]
+
+
+def test_run_history_records_created_and_resolved_findings() -> None:
+    project_id = _project()
+    _upload(project_id, "policy.md", "User data is retained for 30 days.")
+    _upload(project_id, "faq.md", "User data is retained for 90 days.")
+    first = client.post(f"/api/projects/{project_id}/analysis-runs").json()
+
+    _upload(project_id, "faq.md", "User data is retained for 30 days.")
+    second = client.post(f"/api/projects/{project_id}/analysis-runs").json()
+
+    history = client.get(f"/api/projects/{project_id}/analysis-runs").json()
+    assert [run["id"] for run in history] == [second["id"], first["id"]]
+    assert (history[1]["new_findings"], history[1]["resolved_findings"]) == (1, 0)
+    assert (history[0]["new_findings"], history[0]["resolved_findings"]) == (0, 1)
+    finding = client.get(f"/api/projects/{project_id}/findings").json()[0]
+    assert (finding["run_id"], finding["resolved_run_id"]) == (first["id"], second["id"])

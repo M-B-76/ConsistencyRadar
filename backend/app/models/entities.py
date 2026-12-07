@@ -121,6 +121,9 @@ class Finding(Base):
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # What produced the finding: "deterministic", "rule", or "llm:<provider>:<model>".
     detector: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Analysis history: the run that created the finding, and the one that resolved it.
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    resolved_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_review")
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     claim_a: Mapped[Claim] = relationship(foreign_keys=[claim_a_id])

@@ -45,7 +45,28 @@ async function refreshDashboard() {
   ]);
   renderRules(rules);
   renderFindings();
+  renderRunHistory(await request(`/api/projects/${projectId}/analysis-runs?limit=10`));
   renderExportLinks();
+}
+
+// The API returns UTC timestamps, without a zone when they come from SQLite.
+function parseUtc(value) {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+}
+
+function renderRunHistory(runs) {
+  $("run-history").hidden = !runs.length;
+  $("run-history-list").replaceChildren(...runs.map((run) => {
+    const item = document.createElement("li");
+    const when = parseUtc(run.created_at);
+    const seconds = run.started_at && run.completed_at
+      ? ` · ${Math.round((parseUtc(run.completed_at) - parseUtc(run.started_at)) / 1000)} s` : "";
+    const outcome = run.status === "failed"
+      ? `failed: ${escapeHtml(run.error || "")}`
+      : `${run.new_findings} new, ${run.resolved_findings} resolved`;
+    item.innerHTML = `<strong>${when.toLocaleString()}</strong> · ${escapeHtml(run.provider)} · ${escapeHtml(run.status)}${seconds} · ${outcome}`;
+    return item;
+  }));
 }
 
 function renderExportLinks() {

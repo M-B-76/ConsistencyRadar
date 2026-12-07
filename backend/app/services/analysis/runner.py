@@ -262,8 +262,9 @@ def run_analysis(
             )
 
     progress.phase("saving_findings")
-    _retire_outdated_findings(session, project_id)
-    _save_findings(session, project_id, conflicts)
+    run_id = run.id if run is not None else None
+    _retire_outdated_findings(session, project_id, run_id)
+    _save_findings(session, project_id, conflicts, run_id)
     progress.finish()
 
     if timed_out:
@@ -340,7 +341,7 @@ def _ordered(first: Claim, second: Claim) -> tuple[Claim, Claim]:
     return (first, second) if first.id <= second.id else (second, first)
 
 
-def _retire_outdated_findings(session: Session, project_id: str) -> None:
+def _retire_outdated_findings(session: Session, project_id: str, run_id: str | None = None) -> None:
     """Resolve open findings whose evidence comes from a replaced source version."""
     open_findings = session.scalars(
         select(Finding).where(Finding.project_id == project_id, Finding.status == "needs_review")
@@ -350,6 +351,7 @@ def _retire_outdated_findings(session: Session, project_id: str) -> None:
             source = claim.chunk.document.source
             if source.superseded_at is not None:
                 finding.status = "resolved"
+                finding.resolved_run_id = run_id
                 finding.resolution_note = (
                     f"Resolved automatically: '{source.filename}' version {source.version} "
                     "was replaced by a newer version."
@@ -357,7 +359,7 @@ def _retire_outdated_findings(session: Session, project_id: str) -> None:
                 break
 
 
-def _save_findings(session: Session, project_id: str, conflicts) -> None:
+def _save_findings(session: Session, project_id: str, conflicts, run_id: str | None = None) -> None:
     existing = {
         frozenset((finding.claim_a_id, finding.claim_b_id))
         for finding in session.scalars(select(Finding).where(Finding.project_id == project_id))
@@ -379,6 +381,7 @@ def _save_findings(session: Session, project_id: str, conflicts) -> None:
                 confidence=conflict.confidence,
                 explanation=conflict.explanation,
                 detector=getattr(conflict, "detector", "deterministic"),
+                run_id=run_id,
                 recommendation=recommend_for_pair(
                     finding_type,
                     conflict.claim_a,

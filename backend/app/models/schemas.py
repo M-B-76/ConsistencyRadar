@@ -101,6 +101,8 @@ class FindingResponse(BaseModel):
     recommendation: str | None = None
     resolution_note: str | None = None
     detector: str | None = None
+    run_id: str | None = None
+    resolved_run_id: str | None = None
     outdated: bool = False
     """True when either claim comes from a source version that was replaced."""
     status: str
@@ -226,6 +228,11 @@ class AnalysisRunResponse(BaseModel):
     failed_pair_count: int = 0
     pair_limit_reached: bool = False
     timings: dict[str, float] | None = None
+
+
+class AnalysisRunHistoryEntry(AnalysisRunResponse):
+    new_findings: int = 0
+    resolved_findings: int = 0
 
 
 class IngestionStats(BaseModel):

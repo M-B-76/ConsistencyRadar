@@ -12,6 +12,7 @@ from app.models.schemas import (
     FindingStatusUpdate,
     FindingSummaryResponse,
     AnalysisRunResponse,
+    AnalysisRunHistoryEntry,
     ProjectCreate,
     ProjectResponse,
     RuleCreate,
@@ -246,6 +247,24 @@ def start_analysis_run(
         )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.get(
+    "/projects/{project_id}/analysis-runs",
+    response_model=list[AnalysisRunHistoryEntry],
+    tags=["analysis"],
+)
+def list_analysis_runs(
+    project_id: str, limit: int = Query(default=20, ge=1, le=200)
+) -> list[AnalysisRunHistoryEntry]:
+    """Run history, newest first, with how many findings each run created and resolved."""
+    try:
+        return ingestion_service.list_analysis_runs(project_id, limit)
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
