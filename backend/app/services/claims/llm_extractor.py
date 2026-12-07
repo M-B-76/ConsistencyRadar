@@ -2,30 +2,31 @@
 
 The deterministic extractor only keeps sentences with a value (numbers, units,
 versions). Statements such as "customer data is stored exclusively within the
-EU" carry no number but can still be contradicted. This extractor asks the
-model to list checkable statements and keeps only those whose text appears
-verbatim in the chunk, so every claim stays anchored to exact evidence.
+EU" carry no number but can still be contradicted. The chunk is sent to the
+model as numbered sentences and the model answers with sentence numbers, so
+every claim is an exact source sentence: nothing the model writes becomes
+evidence, and short numeric answers keep extraction fast.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-import re
 
+from app.services.claims.extractor import split_sentences
 from app.services.llm.provider import LLMProvider
 
 CATEGORIES = {"requirement", "policy", "technical_fact", "configuration"}
 MAX_CLAIMS_PER_CHUNK = 12
 
 _SYSTEM_PROMPT = (
-    "You extract checkable claims from a document excerpt. A claim is one statement of "
-    "fact, requirement, policy, or configuration that another document could contradict: "
-    "where data is stored, which technology or method is used, who may do what, how often, "
-    "how long, limits and conditions. Copy each claim's text EXACTLY as it appears in the "
-    "excerpt (a full sentence or clause, word for word, no paraphrase). Skip opinions, "
-    "explanations of reasons, and statements that only describe the document itself. "
-    'Return JSON only: {"claims": [{"text": "...", "category": "requirement|policy|'
+    "You select checkable claims from a numbered list of sentences. A claim is a statement "
+    "of fact, requirement, policy, or configuration that another document could "
+    "contradict: where data is stored, which technology or method is used, who may do "
+    "what, how often, how long, limits and conditions. Skip sentences that only give "
+    "reasons, opinions, or background, and sentences that only summarise other sentences "
+    "of the same text. "
+    'Return JSON only: {"claims": [{"sentence": <number>, "category": "requirement|policy|'
     'technical_fact|configuration", "subject": "short noun phrase", "value": "the stated '
     f'value or position in a few words"}}]}}. At most {MAX_CLAIMS_PER_CHUNK} claims.'
 )
@@ -42,11 +43,15 @@ class ExtractedStatement:
 
 
 def extract_statements(chunk_text: str, provider: LLMProvider) -> tuple[list[ExtractedStatement], int]:
-    """Return (statements found verbatim in the chunk, number of model claims rejected)."""
+    """Return (selected sentences as statements, number of invalid selections)."""
+    sentences = split_sentences(chunk_text)
+    if not sentences:
+        return [], 0
+    numbered = "\n".join(f"[{index}] {text}" for index, (_s, _e, text) in enumerate(sentences, start=1))
     raw = provider.complete(
         [
             {"role": "system", "content": _SYSTEM_PROMPT},
-            {"role": "user", "content": chunk_text},
+            {"role": "user", "content": numbered},
         ]
     )
     try:
@@ -58,49 +63,29 @@ def extract_statements(chunk_text: str, provider: LLMProvider) -> tuple[list[Ext
 
     statements: list[ExtractedStatement] = []
     rejected = 0
-    used: list[tuple[int, int]] = []
+    chosen: set[int] = set()
     for item in items[:MAX_CLAIMS_PER_CHUNK]:
-        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
-            rejected += 1
+        number = item.get("sentence") if isinstance(item, dict) else None
+        if isinstance(number, str) and number.strip().isdigit():
+            number = int(number)
+        if not isinstance(number, int) or not 1 <= number <= len(sentences) or number in chosen:
+            rejected += 1  # no such sentence, or selected twice
             continue
-        span = locate(chunk_text, item["text"])
-        if span is None or any(span[0] < end and start < span[1] for start, end in used):
-            rejected += 1  # not verbatim evidence, or a duplicate of another statement
-            continue
-        used.append(span)
+        chosen.add(number)
+        start, end, text = sentences[number - 1]
         category = str(item.get("category", "")).strip().lower()
         statements.append(
             ExtractedStatement(
-                text=chunk_text[span[0] : span[1]],
-                start_offset=span[0],
-                end_offset=span[1],
+                text=text,
+                start_offset=start,
+                end_offset=end,
                 category=category if category in CATEGORIES else "technical_fact",
                 subject=str(item.get("subject") or "")[:500] or "unknown",
                 value=str(item.get("value") or "")[:200] or "statement",
             )
         )
+    statements.sort(key=lambda statement: statement.start_offset)
     return statements, rejected
-
-
-def locate(text: str, quote: str) -> tuple[int, int] | None:
-    """Find ``quote`` in ``text``, tolerating whitespace and trailing punctuation differences."""
-    quote = quote.strip().strip("\"'“”")
-    if len(quote) < 12:
-        return None
-    index = text.find(quote)
-    if index >= 0:
-        return index, index + len(quote)
-    words = re.findall(r"\S+", quote.rstrip(".;:,"))
-    if not words:
-        return None
-    pattern = r"\s+".join(re.escape(word) for word in words)
-    match = re.search(pattern, text)
-    if match is None:
-        return None
-    end = match.end()
-    if end < len(text) and text[end] in ".;":
-        end += 1
-    return match.start(), end
 
 
 def statement_fields(statement: ExtractedStatement) -> dict:

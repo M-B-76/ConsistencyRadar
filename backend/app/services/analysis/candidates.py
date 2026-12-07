@@ -24,11 +24,12 @@ def retrieve_candidate_pairs(
     threshold: float = 0.35,
     max_pairs: int = 500,
 ) -> list[ClaimPair]:
-    """Return the most similar claim pairs from different chunks, best first.
+    """Return the most similar pairs of distinct claims, best first.
 
     Pairs within one document are included: contradictions often sit in two
-    sections of the same report. Claims in the same chunk are not paired, as
-    neighbouring sentences mostly elaborate on each other.
+    sections of the same report. Two claims are never paired when they are the
+    same text: same document and overlapping offsets (e.g. a sentence found by
+    both extractors, or twice in overlapping chunks).
 
     Claims without an embedding, or whose embedding dimension differs from the
     project's most common one (e.g. after switching embedding model), are skipped.
@@ -49,7 +50,9 @@ def retrieve_candidate_pairs(
     vectors = np.asarray([claim.embedding for claim in usable], dtype=np.float32)
     norms = np.linalg.norm(vectors, axis=1, keepdims=True)
     vectors = np.divide(vectors, norms, out=np.zeros_like(vectors), where=norms > 0)
-    chunks = np.asarray([claim.chunk_id for claim in usable])
+    documents = np.asarray([claim.chunk.document_id for claim in usable])
+    starts = np.asarray([claim.start_offset for claim in usable])
+    ends = np.asarray([claim.end_offset for claim in usable])
 
     rows: list[np.ndarray] = []
     cols: list[np.ndarray] = []
@@ -60,7 +63,11 @@ def retrieve_candidate_pairs(
         col_index = np.arange(len(usable))[None, :]
         mask = (
             (col_index > row_index)  # each unordered pair once, no self-pairs
-            & (chunks[start : start + block.shape[0], None] != chunks[None, :])
+            & ~(
+                (documents[start : start + block.shape[0], None] == documents[None, :])
+                & (starts[start : start + block.shape[0], None] < ends[None, :])
+                & (starts[None, :] < ends[start : start + block.shape[0], None])
+            )
             & (block >= threshold)
         )
         block_rows, block_cols = np.nonzero(mask)

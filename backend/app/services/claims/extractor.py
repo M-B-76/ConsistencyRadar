@@ -153,15 +153,22 @@ _SYNONYMS = {
 _IMPLIED_TERMS = {"count:character": "length"}
 
 
-def extract_claims(text: str, config: bool = False) -> list[ClaimCandidate]:
-    """Extract claims; ``config`` marks text of ``key = value`` lines from a config file."""
-    claims: list[ClaimCandidate] = []
+def split_sentences(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, sentence) for each sentence or line, with surrounding space trimmed."""
+    sentences = []
     for match in _SENTENCE_PATTERN.finditer(text):
         raw = match.group()
         sentence = raw.strip()
-        if not sentence:
-            continue
-        start = match.start() + len(raw) - len(raw.lstrip())
+        if sentence:
+            start = match.start() + len(raw) - len(raw.lstrip())
+            sentences.append((start, start + len(sentence), sentence))
+    return sentences
+
+
+def extract_claims(text: str, config: bool = False) -> list[ClaimCandidate]:
+    """Extract claims; ``config`` marks text of ``key = value`` lines from a config file."""
+    claims: list[ClaimCandidate] = []
+    for start, _end, sentence in split_sentences(text):
         candidate = parse_sentence(sentence, config=config)
         if candidate is None:
             continue

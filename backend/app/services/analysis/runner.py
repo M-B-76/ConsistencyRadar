@@ -307,9 +307,12 @@ def _extract_statements(session, project_id, llm, embed, embedding_model, progre
             progress.update(progress_current=index)
             continue
         rejected += dropped
+        # Compare with every claim of the document: chunks overlap, so a sentence
+        # may already be a claim of the neighbouring chunk.
         existing = [
             (claim.start_offset - chunk.start_offset, claim.end_offset - chunk.start_offset)
-            for claim in chunk.claims
+            for sibling in chunk.document.chunks
+            for claim in sibling.claims
         ]
         new = [
             s for s in statements

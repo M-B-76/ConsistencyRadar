@@ -3,15 +3,18 @@ from types import SimpleNamespace
 from app.services.analysis.candidates import retrieve_candidate_pairs
 
 
-def claim(claim_id: str, chunk_id: str, embedding):
-    return SimpleNamespace(id=claim_id, embedding=embedding, chunk_id=chunk_id)
+def claim(claim_id: str, document_id: str, embedding, start: int = 0, end: int = 10):
+    return SimpleNamespace(
+        id=claim_id, embedding=embedding, chunk=SimpleNamespace(document_id=document_id),
+        start_offset=start, end_offset=end,
+    )
 
 
-def test_only_pairs_from_different_chunks_above_threshold_are_returned() -> None:
+def test_distinct_claims_above_threshold_are_paired_even_within_a_document() -> None:
     claims = [
-        claim("a", "doc1", [1.0, 0.0]),
-        claim("b", "doc1", [1.0, 0.0]),  # same chunk as a: never paired with a
-        claim("c", "doc2", [0.9, 0.1]),
+        claim("a", "doc1", [1.0, 0.0], 0, 40),
+        claim("b", "doc1", [1.0, 0.0], 10, 30),  # overlaps a: the same sentence, never paired
+        claim("c", "doc1", [0.9, 0.1], 100, 140),  # same document, another sentence
         claim("d", "doc2", [0.0, 1.0]),  # orthogonal to a and b
     ]
 
