@@ -18,6 +18,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 
 SEVERITIES = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
@@ -38,13 +39,58 @@ def main(argv: list[str] | None = None) -> int:
         help="Report format printed to stdout (default: text).",
     )
     check.add_argument("--output", type=Path, help="Write the report to this file instead of stdout.")
+
+    sync = commands.add_parser("sync", help="Upload a folder's new and changed files to a server project.")
+    sync.add_argument("folder", type=Path, help="Folder to mirror into the project.")
+    sync.add_argument("--server", default="http://127.0.0.1:8000", help="API base URL.")
+    sync.add_argument("--project", required=True, help="Project id or name.")
+    sync.add_argument("--create", action="store_true", help="Create the project if it does not exist.")
+    sync.add_argument("--prune", action="store_true", help="Delete server sources whose file was removed locally.")
+    sync.add_argument(
+        "--analyze", choices=["deterministic", "ollama", "azure"],
+        help="Start an analysis with this provider when something changed.",
+    )
+    sync.add_argument("--watch", type=float, metavar="SECONDS", help="Repeat every SECONDS until interrupted.")
     args = parser.parse_args(argv)
     # Document text can hold characters the console encoding cannot show
     # (e.g. a cp1252 Windows pipe); replace them instead of crashing.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
+    if args.command == "sync":
+        return run_sync(args)
     return run_check(args)
+
+
+def run_sync(args, client=None) -> int:
+    from app.services.parsing.parser import source_type_for
+    from app.sync import RadarClient, SyncError, describe, sync_once, token_from_environment
+
+    if not args.folder.is_dir():
+        print(f"Not a folder: {args.folder}", file=sys.stderr)
+        return EXIT_ERROR
+    client = client or RadarClient(args.server, token_from_environment())
+    rejected: dict[str, str] = {}
+    try:
+        project = client.resolve_project(args.project, args.create)
+        print(f"Project: {project['name']} ({project['id']})")
+        while True:
+            files = [
+                (path.relative_to(args.folder).as_posix(), path)
+                for path in _collect([args.folder], source_type_for)
+            ]
+            result = sync_once(client, project["id"], files, args.prune, args.analyze, rejected=rejected)
+            stamp = time.strftime("%H:%M:%S")
+            for line in describe(result):
+                print(f"[{stamp}] {line}")
+            if not args.watch:
+                return EXIT_ERROR if result.errors else EXIT_OK
+            time.sleep(args.watch)
+    except SyncError as error:
+        print(str(error), file=sys.stderr)
+        return EXIT_ERROR
+    except KeyboardInterrupt:
+        return EXIT_OK
 
 
 def run_check(args) -> int:

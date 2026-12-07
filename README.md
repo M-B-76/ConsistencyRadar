@@ -221,6 +221,19 @@ such as `[CRITICAL]`; `#` starts a comment. In a GitHub workflow:
 - run: consistency-radar check docs/ --rules docs/compliance-rules.txt --fail-on HIGH
 ```
 
+### Continuous monitoring of a folder
+
+```bash
+consistency-radar sync docs/ --server http://127.0.0.1:8000 --project "Security docs"     --create --analyze ollama --watch 300
+```
+
+Each pass uploads new files and files whose content changed (they become new
+versions, which retires findings based on the old text), skips unchanged files
+by content hash, reports files removed locally (`--prune` deletes them on the
+server), and when something changed runs an analysis and prints how many
+findings were added and resolved. `--watch SECONDS` repeats until interrupted;
+`API_TOKEN` is sent when set.
+
 ### Background analysis runs
 
 `POST /api/projects/{project_id}/analysis-runs?provider=...` queues a run and
