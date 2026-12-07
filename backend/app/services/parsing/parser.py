@@ -18,6 +18,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.services.parsing.config import is_openapi, load_config, render_config, render_openapi
+from app.services.parsing.tables import read_csv, read_xlsx, render_tables
 
 
 SUPPORTED_TYPES = {
@@ -35,9 +36,12 @@ SUPPORTED_TYPES = {
     ".env": "env",
     ".ini": "ini",
     ".cfg": "ini",
+    ".csv": "csv",
+    ".tsv": "csv",
+    ".xlsx": "xlsx",
 }
 # Source types whose text is ``key = value`` configuration lines.
-CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi"}
+CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi", "csv", "xlsx"}
 
 
 def source_type_for(filename: str) -> str | None:
@@ -101,6 +105,12 @@ def _parse(source_type: str, content: bytes) -> ParsedDocument:
         return _parse_html(_decode_text(content))
     if source_type == "docx":
         return _parse_docx(content)
+    if source_type == "csv":
+        rendered, sections = render_tables([("table", read_csv(_decode_text(content)))])
+        return ParsedDocument(rendered, section_offsets=sections)
+    if source_type == "xlsx":
+        rendered, sections = render_tables(read_xlsx(content))
+        return ParsedDocument(rendered, section_offsets=sections)
     if source_type in CONFIG_TYPES:
         return _parse_config(source_type, _decode_text(content))
     return _parse_pdf(content)

@@ -1,0 +1,140 @@
+"""Turn spreadsheets (CSV, TSV, XLSX) into checkable ``row column = value`` lines.
+
+Policy and configuration matrices often live in spreadsheets: one row per
+item, one column per attribute. Each cell becomes a line such as
+``Invoices Retention = 7 years``, which the claim extractor reads like a
+configuration setting, so it can be compared with prose ("Invoices are
+retained for 7 years") and checked against rules.
+
+The first row is the header; the first non-empty cell of a row labels it.
+XLSX is read with the standard library: values are taken as stored, so dates
+appear as Excel serial numbers and formulas as their last computed value.
+"""
+
+from __future__ import annotations
+
+import csv
+from io import BytesIO, StringIO
+import re
+from xml.etree import ElementTree
+import zipfile
+
+from app.services.parsing.config import _join_groups, _line
+
+MAX_LINES = 5000
+_SHEET_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_REL_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_KEY_UNSAFE = re.compile(r"[^\w .\-/{}]+")
+
+
+class TableParseError(ValueError):
+    pass
+
+
+def read_csv(text: str) -> list[list[str]]:
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    return [row for row in csv.reader(StringIO(text), dialect)]
+
+
+def read_xlsx(content: bytes) -> list[tuple[str, list[list[str]]]]:
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            shared = _shared_strings(archive)
+            sheets = []
+            for name, path in _sheet_paths(archive):
+                root = ElementTree.fromstring(archive.read(path))
+                sheets.append((name, _sheet_rows(root, shared)))
+            return sheets
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
+        raise TableParseError("The XLSX file could not be parsed.") from error
+
+
+def render_tables(tables: list[tuple[str, list[list[str]]]]) -> tuple[str, list[tuple[int, str]]]:
+    """Render tables as ``label header = value`` lines, one section per table."""
+    groups: dict[str, list[str]] = {}
+    count = 0
+    for name, rows in tables:
+        rows = [[cell.strip() for cell in row] for row in rows if any(cell.strip() for cell in row)]
+        if len(rows) < 2:
+            continue
+        header, body = rows[0], rows[1:]
+        lines = groups.setdefault(name, [])
+        for row in body:
+            label = next((cell for cell in row if cell), "")
+            label_index = row.index(label) if label else -1
+            for index, value in enumerate(row):
+                if index == label_index or not value or count >= MAX_LINES:
+                    continue
+                column = header[index] if index < len(header) and header[index] else f"column {index + 1}"
+                line = _line(_safe_key(f"{label} {column}"), value)
+                if line:
+                    lines.append(line)
+                    count += 1
+    return _join_groups(groups)
+
+
+def _safe_key(key: str) -> str:
+    """Keys must start with a letter and use characters the claim extractor reads as a key."""
+    key = " ".join(_KEY_UNSAFE.sub(" ", key).split())
+    return key if key[:1].isalpha() else f"row {key}"
+
+
+def _shared_strings(archive: zipfile.ZipFile) -> list[str]:
+    try:
+        root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+    except KeyError:
+        return []
+    return ["".join(t.text or "" for t in item.iter(f"{_SHEET_NS}t")) for item in root.iter(f"{_SHEET_NS}si")]
+
+
+def _sheet_paths(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
+    workbook = ElementTree.fromstring(archive.read("xl/workbook.xml"))
+    rels = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+    targets = {rel.get("Id"): rel.get("Target") for rel in rels}
+    paths = []
+    for sheet in workbook.iter(f"{_SHEET_NS}sheet"):
+        target = targets.get(sheet.get(f"{_REL_NS}id"), "")
+        target = target.lstrip("/")
+        paths.append((sheet.get("name") or "Sheet", target if target.startswith("xl/") else f"xl/{target}"))
+    return paths
+
+
+def _sheet_rows(root, shared: list[str]) -> list[list[str]]:
+    rows = []
+    for row in root.iter(f"{_SHEET_NS}row"):
+        cells: dict[int, str] = {}
+        for cell in row.iter(f"{_SHEET_NS}c"):
+            column = _column_index(cell.get("r", ""))
+            kind = cell.get("t")
+            value = cell.find(f"{_SHEET_NS}v")
+            if kind == "inlineStr":
+                text = "".join(t.text or "" for t in cell.iter(f"{_SHEET_NS}t"))
+            elif value is None or value.text is None:
+                continue
+            elif kind == "s":
+                index = int(value.text)
+                text = shared[index] if index < len(shared) else ""
+            elif kind == "b":
+                text = "true" if value.text == "1" else "false"
+            else:
+                text = value.text
+                if re.fullmatch(r"-?\d+\.0+", text):
+                    text = text.split(".")[0]
+            cells[column if column is not None else len(cells)] = text
+        if cells:
+            rows.append([cells.get(index, "") for index in range(max(cells) + 1)])
+    return rows
+
+
+def _column_index(reference: str) -> int | None:
+    letters = re.match(r"[A-Z]+", reference)
+    if not letters:
+        return None
+    index = 0
+    for letter in letters.group():
+        index = index * 26 + (ord(letter) - 64)
+    return index - 1

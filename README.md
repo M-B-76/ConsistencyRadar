@@ -61,6 +61,12 @@ Configuration files (JSON, YAML, TOML, `.env`, INI/CFG) are flattened into
 `key.path = value` lines, each a configuration claim: `auth.password.minLength = 8`
 can violate a rule or contradict a README, and two files setting the same key
 to different text values (`database.engine = mysql` vs `postgresql`) conflict.
+Spreadsheets (CSV, TSV, XLSX) become one line per cell, labelled by the row's
+first cell and the column header (`Invoices Retention = 7 years`), so a policy
+matrix can contradict prose or violate a rule (XLSX dates appear as Excel
+serial numbers; formulas as their last computed value). Files without
+extractable text, such as scanned PDFs, are rejected with an explanation (OCR
+is not supported), and PDFs with textless pages get a warning.
 OpenAPI/Swagger documents are summarised per operation (`POST /users required
 fields = email, username`, field constraints, responses, security). Values of
 secret-looking keys and credentials in URLs are redacted from the extracted
