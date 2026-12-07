@@ -44,6 +44,34 @@ def list_projects() -> list[ProjectResponse]:
     return ingestion_service.list_projects()
 
 
+@router.delete("/projects/{project_id}", tags=["projects"])
+def delete_project(project_id: str) -> dict:
+    """Permanently delete a project, its sources, findings, rules, and stored files."""
+    try:
+        return {"deleted": ingestion_service.delete_project(project_id)}
+    except ActiveRunError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.delete("/projects/{project_id}/sources/{source_id}", tags=["sources"])
+def delete_source(project_id: str, source_id: str, all_versions: bool = False) -> dict:
+    """Permanently delete a source version, or every version with all_versions=true."""
+    try:
+        return {"deleted": ingestion_service.delete_source(project_id, source_id, all_versions)}
+    except ActiveRunError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or source was not found.",
+        )
+
+
 @router.get("/projects/{project_id}", response_model=ProjectResponse, tags=["projects"])
 def get_project(project_id: str) -> ProjectResponse:
     try:

@@ -218,10 +218,36 @@ function renderSource(sourceDocument) {
   item.innerHTML = `
     <span class="source-name">${escapeHtml(sourceDocument.filename)}${version}</span>
     <span class="source-meta">${escapeHtml(sourceDocument.source_type)} · ${sourceDocument.content.length} characters
-      ${sourceDocument.version > 1 ? '<button type="button" class="link-button">What changed</button>' : ""}</span>`;
-  const button = item.querySelector("button");
+      ${sourceDocument.version > 1 ? '<button type="button" class="link-button changes-button">What changed</button>' : ""}
+      <button type="button" class="link-button danger delete-source">Delete</button></span>`;
+  const button = item.querySelector(".changes-button");
   if (button) button.addEventListener("click", () => toggleChanges(item, sourceDocument.source_id, button));
+  const remove = item.querySelector(".delete-source");
+  confirmClick(remove, async () => {
+    await request(`/api/projects/${projectId}/sources/${sourceDocument.source_id}?all_versions=true`, {method: "DELETE"});
+    documentCache.clear();
+    showMessage(`${sourceDocument.filename} and its findings were deleted.`);
+    await refreshDashboard();
+  });
   return item;
+}
+
+// Destructive buttons ask for a second click instead of a browser dialog.
+function confirmClick(button, action) {
+  const label = button.textContent;
+  let armed = null;
+  button.addEventListener("click", async () => {
+    if (!armed) {
+      button.textContent = "Click again to delete";
+      armed = setTimeout(() => { button.textContent = label; armed = null; }, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    armed = null;
+    button.disabled = true;
+    try { await action(); } catch (error) { showMessage(error.message); }
+    finally { button.disabled = false; button.textContent = label; }
+  });
 }
 
 async function toggleChanges(item, sourceId, button) {
@@ -374,7 +400,7 @@ async function openProject(project) {
   projectId = project.id;
   $("project-id").textContent = `Project: ${project.name}`;
   $("project-select").value = project.id;
-  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel"]) $(id).hidden = false;
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project"]) $(id).hidden = false;
   try { localStorage.setItem(LAST_PROJECT_KEY, project.id); } catch { /* storage unavailable */ }
   await refreshDashboard();
 }
@@ -387,6 +413,16 @@ async function loadProjectList(selectedId) {
   select.value = selectedId || "";
   return projects;
 }
+
+confirmClick($("delete-project"), async () => {
+  const name = $("project-select").selectedOptions[0]?.textContent || "Project";
+  await request(`/api/projects/${projectId}`, {method: "DELETE"});
+  projectId = null;
+  try { localStorage.removeItem(LAST_PROJECT_KEY); } catch { /* storage unavailable */ }
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project"]) $(id).hidden = true;
+  $("project-id").textContent = `${name} was deleted.`;
+  await loadProjectList();
+});
 
 $("project-select").addEventListener("change", async (event) => {
   if (!event.target.value) return;

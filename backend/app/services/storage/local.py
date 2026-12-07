@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 
 
 class LocalSourceStorage:
@@ -18,8 +19,20 @@ class LocalSourceStorage:
         return relative_path.as_posix()
 
     def read(self, storage_key: str) -> bytes:
-        root = self.root
-        candidate = (root / storage_key).resolve()
-        if root not in candidate.parents:
+        return self._path(storage_key).read_bytes()
+
+    def delete(self, storage_key: str) -> None:
+        """Remove a stored file; a file that is already gone is not an error."""
+        self._path(storage_key).unlink(missing_ok=True)
+
+    def delete_project(self, project_id: str) -> None:
+        """Remove a project's storage folder once its files are deleted."""
+        folder = self._path(f"projects/{project_id}")
+        if folder.is_dir():
+            shutil.rmtree(folder)
+
+    def _path(self, storage_key: str) -> Path:
+        candidate = (self.root / storage_key).resolve()
+        if self.root not in candidate.parents:
             raise ValueError("Storage key points outside the configured storage root.")
-        return candidate.read_bytes()
+        return candidate

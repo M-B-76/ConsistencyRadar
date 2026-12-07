@@ -31,7 +31,10 @@
         </form>
         <div class="project-picker">
           <label for="project-select">Or open an existing project</label>
-          <select id="project-select"></select>
+          <div class="form-row project-row">
+            <select id="project-select"></select>
+            <button id="delete-project" type="button" class="link-button danger" hidden>Delete project</button>
+          </div>
         </div>
         <p id="project-id" class="muted">No project selected.</p>
       </section>

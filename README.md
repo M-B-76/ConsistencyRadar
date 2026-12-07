@@ -160,6 +160,16 @@ automatically with a note, while confirmed or dismissed findings keep their
 status. `GET /api/projects/{project_id}/sources/{source_id}/changes` lists the
 claims changed, added, and removed compared with the previous version.
 
+### Deleting projects and sources
+
+`DELETE /api/projects/{project_id}` and
+`DELETE /api/projects/{project_id}/sources/{source_id}` (`?all_versions=true`
+for every version of the file) permanently remove the data and everything
+derived from it: claims, findings, cached model decisions, rules, run history,
+and the stored original files. Deleting the current version of a file makes
+the previous version current again. Both are refused (409) while an analysis
+is running. The dashboard asks for a second click before deleting.
+
 ### Compliance rules
 
 `POST /api/projects/{project_id}/rules` with `{"text": "Passwords must be at

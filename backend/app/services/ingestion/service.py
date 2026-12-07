@@ -30,6 +30,7 @@ from app.services.findings.recommendations import recommend_for_pair
 from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
 from app.services.reports.builder import build_report, report_data
 from app.services.versioning import diff_claims
+from app.services.deletion import delete_project, delete_source
 from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
@@ -82,6 +83,44 @@ class IngestionService:
             session.add(project)
             session.commit()
             return self._project_response(project)
+
+    def delete_project(self, project_id: str) -> dict:
+        """Permanently delete a project and everything in it."""
+        with self._session_factory() as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise KeyError(project_id)
+            self._refuse_while_running(session, project_id)
+            counts = delete_project(session, self._storage, project)
+            session.commit()
+            return counts
+
+    def delete_source(self, project_id: str, source_id: str, all_versions: bool = False) -> dict:
+        """Permanently delete a source version (or all versions of the file)."""
+        with self._session_factory() as session:
+            source = session.scalar(
+                select(Source).where(
+                    Source.id == source_id,
+                    Source.project_id == project_id,
+                    Source.source_type != RULES_SOURCE_TYPE,
+                )
+            )
+            if source is None:
+                raise KeyError(source_id)
+            self._refuse_while_running(session, project_id)
+            counts = delete_source(session, self._storage, source, all_versions)
+            session.commit()
+            return counts
+
+    def _refuse_while_running(self, session, project_id: str) -> None:
+        active = session.scalar(
+            select(AnalysisRun).where(
+                AnalysisRun.project_id == project_id,
+                AnalysisRun.status.in_(ACTIVE_RUN_STATUSES),
+            )
+        )
+        if active is not None and not self._is_stale(active):
+            raise ActiveRunError(self._analysis_run_response(active))
 
     def list_projects(self) -> list[ProjectResponse]:
         with self._session_factory() as session:
