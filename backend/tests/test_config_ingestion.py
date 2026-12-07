@@ -59,7 +59,8 @@ def test_source_types_include_dotenv_variants() -> None:
     assert source_type_for("config/.env.production") == "env"
     assert source_type_for("settings.yml") == "yaml"
     assert source_type_for("setup.cfg") == "ini"
-    assert source_type_for("main.py") is None
+    assert source_type_for("main.py") == "code"
+    assert source_type_for("logo.png") is None
 
 
 def test_yaml_is_flattened_into_key_value_lines_with_sections() -> None:

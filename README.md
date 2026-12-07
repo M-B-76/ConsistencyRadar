@@ -67,6 +67,13 @@ matrix can contradict prose or violate a rule (XLSX dates appear as Excel
 serial numbers; formulas as their last computed value). Files without
 extractable text, such as scanned PDFs, are rejected with an explanation (OCR
 is not supported), and PDFs with textless pages get a warning.
+Source code (Python, JavaScript/TypeScript) contributes the facts
+documentation describes: upper-case constants (`SESSION_TIMEOUT_SECONDS = 30 * 60`
+becomes 1800 seconds, since a unit in the key applies to the number),
+FastAPI/Flask/Express routes, the required fields of Pydantic request models,
+and model field constraints. A README saying "the session timeout is 15
+minutes" then contradicts the code. Code files without such facts are skipped
+by the CLI; function bodies and logic are not interpreted.
 OpenAPI/Swagger documents are summarised per operation (`POST /users required
 fields = email, username`, field constraints, responses, security). Values of
 secret-looking keys and credentials in URLs are redacted from the extracted

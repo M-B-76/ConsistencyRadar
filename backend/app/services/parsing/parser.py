@@ -19,6 +19,7 @@ from pypdf.errors import PdfReadError
 
 from app.services.parsing.config import is_openapi, load_config, render_config, render_openapi
 from app.services.parsing.tables import read_csv, read_xlsx, render_tables
+from app.services.parsing.code import PYTHON_EXTENSIONS, render_python, render_script
 
 
 SUPPORTED_TYPES = {
@@ -39,9 +40,16 @@ SUPPORTED_TYPES = {
     ".csv": "csv",
     ".tsv": "csv",
     ".xlsx": "xlsx",
+    ".py": "code",
+    ".js": "code",
+    ".mjs": "code",
+    ".cjs": "code",
+    ".ts": "code",
+    ".jsx": "code",
+    ".tsx": "code",
 }
 # Source types whose text is ``key = value`` configuration lines.
-CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi", "csv", "xlsx"}
+CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi", "csv", "xlsx", "code"}
 
 
 def source_type_for(filename: str) -> str | None:
@@ -85,8 +93,13 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
         extension = PurePath(filename).suffix.lower()
         supported = ", ".join(sorted(SUPPORTED_TYPES))
         raise ValueError(f"Unsupported file type '{extension or 'unknown'}'. Supported: {supported}.")
-    parsed = _parse(source_type, content)
+    parsed = _parse(source_type, content, PurePath(filename).suffix.lower())
     if not parsed.content.strip():
+        if source_type == "code":
+            raise NoCheckableContent(
+                f"No checkable facts found in '{PurePath(filename).name}' "
+                "(constants, API routes, or request models)."
+            )
         hint = (
             " It may be a scanned document (images of text); OCR is not supported yet."
             if source_type == "pdf"
@@ -96,7 +109,15 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
     return parsed
 
 
-def _parse(source_type: str, content: bytes) -> ParsedDocument:
+class NoCheckableContent(ValueError):
+    """A source file with nothing to compare, e.g. code without constants or routes."""
+
+
+def _parse(source_type: str, content: bytes, extension: str = "") -> ParsedDocument:
+    if source_type == "code":
+        text = _decode_text(content)
+        rendered, sections = render_python(text) if extension in PYTHON_EXTENSIONS else render_script(text)
+        return ParsedDocument(rendered, section_offsets=sections)
     if source_type == "txt":
         return ParsedDocument(_decode_text(content))
     if source_type == "markdown":

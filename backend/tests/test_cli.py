@@ -65,7 +65,7 @@ def test_hidden_folders_and_unsupported_files_are_skipped(tmp_path, capsys) -> N
     _write(tmp_path, {
         ".git/notes.md": "User data is retained for 90 days.",
         "policy.md": "User data is retained for 30 days.",
-        "script.py": "RETENTION_DAYS = 90",
+        "logo.png": "not an image really",
     })
 
     assert main(["check", str(tmp_path)]) == EXIT_OK

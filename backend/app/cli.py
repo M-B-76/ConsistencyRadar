@@ -138,6 +138,8 @@ def _ingest(service, project_id: str, files: list[Path]) -> list[str]:
     from fastapi import UploadFile
     from starlette.datastructures import Headers
 
+    from app.services.parsing.parser import NoCheckableContent
+
     problems = []
     common = Path(os.path.commonpath([f.resolve().parent for f in files]))
     for file in files:
@@ -150,6 +152,8 @@ def _ingest(service, project_id: str, files: list[Path]) -> list[str]:
         )
         try:
             asyncio.run(service.ingest(project_id, upload))
+        except NoCheckableContent:
+            continue  # e.g. a code file without constants or routes: nothing to compare
         except ValueError as error:
             problems.append(f"{name}: {error}")
     return problems

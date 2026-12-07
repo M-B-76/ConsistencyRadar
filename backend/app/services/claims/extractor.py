@@ -234,14 +234,28 @@ def _config_value(sentence: str, match: re.Match) -> _Value | None:
     start = match.start("value")
     found = _find_value(sentence[start:], has_claim_language=True)
     if found is not None:
+        dimension, normalized, unit, kind = found.dimension, found.normalized, found.unit, found.kind
+        key_unit = _key_unit(match.group("key"))
+        if found.kind == "number" and key_unit is not None:
+            # "SESSION_TIMEOUT_SECONDS = 1800": the unit is in the key, not the value.
+            dimension, factor, unit = key_unit
+            normalized, kind = _format(float(found.normalized) * factor), "quantity"
         return _Value(
-            found.start + start, found.end + start, found.text, found.kind, found.dimension,
-            found.normalized, found.unit, found.name,
+            found.start + start, found.end + start, found.text, kind, dimension,
+            normalized, unit, found.name,
         )
     text = match.group("value").strip()
     if len(text) > _MAX_TEXT_VALUE:
         return None
     return _Value(start, start + len(text), text, "text", "text", " ".join(text.lower().split()), None)
+
+
+def _key_unit(key: str) -> tuple[str, float, str] | None:
+    """Unit named by the last word of a key: ``timeout_seconds``, ``maxUploadMB``, ``ttl_ms``."""
+    words = re.findall(r"[a-z]+", _humanize(key).lower())
+    if not words or words[-1] in {"s", "b", "h", "min"}:  # too ambiguous as a key suffix
+        return None
+    return _UNITS.get(words[-1])
 
 
 def _find_value(sentence: str, has_claim_language: bool) -> _Value | None:
