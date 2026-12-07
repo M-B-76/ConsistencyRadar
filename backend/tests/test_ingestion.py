@@ -11,7 +11,18 @@ def test_health_check() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
+def test_health_check_reports_an_unavailable_database(monkeypatch) -> None:
+    from app.api.routes import ingestion_service
+
+    monkeypatch.setattr(ingestion_service, "database_available", lambda: False)
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["database"] == "unavailable"
 
 
 def test_root_points_to_api_resources() -> None:

@@ -125,9 +125,13 @@ def end_session() -> JSONResponse:
 
 
 @app.get("/health", tags=["system"])
-def health_check() -> dict[str, str]:
-    """Report whether the API is available."""
-    return {"status": "ok"}
+def health_check() -> JSONResponse:
+    """Report whether the API and its database are available (503 when not)."""
+    database_ok = ingestion_service.database_available()
+    return JSONResponse(
+        {"status": "ok" if database_ok else "degraded", "database": "ok" if database_ok else "unavailable"},
+        status_code=200 if database_ok else 503,
+    )
 
 
 @app.get("/health/ollama", tags=["system"])

@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from fastapi import UploadFile
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from app.core.database import create_session_factory, initialize_database
 from app.core.logging import get_logger
 from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
@@ -75,6 +75,15 @@ class IngestionService:
         self._embedding_provider = embedding_provider or embedding_provider_from_environment()
         self._storage = storage or LocalSourceStorage()
         initialize_database(self._session_factory)
+
+    def database_available(self) -> bool:
+        try:
+            with self._session_factory() as session:
+                session.execute(text("SELECT 1"))
+            return True
+        except Exception:  # any driver error means the database cannot be used
+            logger.warning("database health check failed", exc_info=True)
+            return False
 
     def dispose(self) -> None:
         """Close pooled database connections (lets tests delete their database)."""
