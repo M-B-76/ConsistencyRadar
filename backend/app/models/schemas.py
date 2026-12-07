@@ -245,6 +245,7 @@ class IngestionStats(BaseModel):
     chunk_count: int
     claim_count: int
     timings: dict[str, float]
+    warnings: list[str] = []
 
 
 class SourceResponse(BaseModel):

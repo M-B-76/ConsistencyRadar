@@ -299,7 +299,8 @@ class IngestionService:
             )
             response = self._source_response(source)
             response.ingestion = IngestionStats(
-                chunk_count=len(chunks), claim_count=claim_count, timings=timings
+                chunk_count=len(chunks), claim_count=claim_count, timings=timings,
+                warnings=parsed.warnings,
             )
             return response
 

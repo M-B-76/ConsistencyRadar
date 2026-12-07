@@ -521,8 +521,9 @@ $("upload-form").addEventListener("submit", async (event) => {
     await refreshDashboard();
     const stats = source.ingestion;
     const seconds = stats ? Object.values(stats.timings).reduce((sum, ms) => sum + ms, 0) / 1000 : 0;
+    const warnings = stats?.warnings?.length ? ` Warning: ${stats.warnings.join(" ")}` : "";
     showMessage(stats
-      ? `${file.name} uploaded: ${stats.claim_count} claims in ${stats.chunk_count} chunks (${seconds.toFixed(1)} s).`
+      ? `${file.name} uploaded: ${stats.claim_count} claims in ${stats.chunk_count} chunks (${seconds.toFixed(1)} s).${warnings}`
       : `${file.name} uploaded.`);
   } catch (error) { showMessage(error.message); }
 });

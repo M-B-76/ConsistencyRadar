@@ -58,6 +58,8 @@ class ParsedDocument:
     """(start offset, heading) for each section, in document order."""
     detected_type: str | None = None
     """A more specific type found in the content (e.g. ``openapi`` for a YAML file)."""
+    warnings: list[str] = field(default_factory=list)
+    """Problems the reader should know about, e.g. pages without extractable text."""
 
     def page_at(self, offset: int) -> int | None:
         """Return the 1-based page containing ``offset``, or None for unpaged sources."""
@@ -79,7 +81,18 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
         extension = PurePath(filename).suffix.lower()
         supported = ", ".join(sorted(SUPPORTED_TYPES))
         raise ValueError(f"Unsupported file type '{extension or 'unknown'}'. Supported: {supported}.")
+    parsed = _parse(source_type, content)
+    if not parsed.content.strip():
+        hint = (
+            " It may be a scanned document (images of text); OCR is not supported yet."
+            if source_type == "pdf"
+            else ""
+        )
+        raise ValueError(f"No text could be extracted from '{PurePath(filename).name}'.{hint}")
+    return parsed
 
+
+def _parse(source_type: str, content: bytes) -> ParsedDocument:
     if source_type == "txt":
         return ParsedDocument(_decode_text(content))
     if source_type == "markdown":
@@ -133,7 +146,15 @@ def _parse_pdf(content: bytes) -> ParsedDocument:
     for page_text in pages:
         offsets.append(position)
         position += len(page_text) + 2  # account for the "\n\n" page separator
-    return ParsedDocument("\n\n".join(pages), len(pages), offsets)
+    warnings = []
+    empty = [number for number, text in enumerate(pages, start=1) if len(text.strip()) < 20]
+    if pages and empty and len(empty) < len(pages):
+        listed = ", ".join(map(str, empty[:10])) + ("…" if len(empty) > 10 else "")
+        warnings.append(
+            f"{len(empty)} of {len(pages)} pages have no extractable text (pages {listed}); "
+            "they may be scanned images, which are not analysed."
+        )
+    return ParsedDocument("\n\n".join(pages), len(pages), offsets, warnings=warnings)
 
 
 class _TextBuilder:
