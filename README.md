@@ -224,7 +224,8 @@ such as `[CRITICAL]`; `#` starts a comment. In a GitHub workflow:
 ### Continuous monitoring of a folder
 
 ```bash
-consistency-radar sync docs/ --server http://127.0.0.1:8000 --project "Security docs"     --create --analyze ollama --watch 300
+consistency-radar sync docs/ --server http://127.0.0.1:8000 --project "Security docs" \
+    --create --analyze ollama --watch 300
 ```
 
 Each pass uploads new files and files whose content changed (they become new
