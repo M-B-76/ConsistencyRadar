@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import UploadFile
 from sqlalchemy import func, select
 from app.core.database import create_session_factory, initialize_database
+from app.core.logging import get_logger
 from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
 from app.models.schemas import (
     ChunkResponse,
@@ -44,6 +45,7 @@ from app.services.embeddings.provider import (
 )
 
 ACTIVE_RUN_STATUSES = ("queued", "running")
+logger = get_logger("service")
 
 
 class ActiveRunError(Exception):
@@ -243,6 +245,14 @@ class IngestionService:
             session.add(source)
             session.commit()
             timings["store"] = _elapsed_ms(started)
+            logger.info(
+                "source ingested",
+                extra={
+                    "project_id": project_id, "source_id": source.id, "source_type": source_type,
+                    "version": source.version, "bytes": len(raw_content), "chunks": len(chunks),
+                    "claims": claim_count, "timings_ms": timings,
+                },
+            )
             response = self._source_response(source)
             response.ingestion = IngestionStats(
                 chunk_count=len(chunks), claim_count=claim_count, timings=timings
@@ -401,6 +411,8 @@ class IngestionService:
             run.status = "running"
             run.started_at = run.updated_at = datetime.now(timezone.utc)
             session.commit()
+            log = {"run_id": run.id, "project_id": run.project_id, "provider": run.provider}
+            logger.info("analysis started", extra=log)
             try:
                 run_analysis(
                     session, run.project_id, run.provider, self._llm_factory, run=run,
@@ -412,6 +424,11 @@ class IngestionService:
                 run = session.get(AnalysisRun, run_id)
                 self._fail(run, str(error) or error.__class__.__name__)
                 session.commit()
+                logger.warning(
+                    "analysis failed",
+                    extra={**log, "phase": run.phase, "error_type": error.__class__.__name__,
+                           "error": str(error)[:300]},
+                )
                 return
             run.status = "completed"
             run.phase = "completed"
@@ -420,6 +437,15 @@ class IngestionService:
             )
             run.completed_at = run.updated_at = datetime.now(timezone.utc)
             session.commit()
+            logger.info(
+                "analysis completed",
+                extra={
+                    **log, "claims": run.claim_count, "pairs": run.candidate_pair_count,
+                    "compared": run.compared_pair_count, "cached": run.cached_pair_count,
+                    "failed_pairs": run.failed_pair_count, "findings": run.finding_count,
+                    "timings_ms": run.timings,
+                },
+            )
 
     def recover_interrupted_runs(self) -> int:
         """Mark runs left queued/running by a previous process as failed.

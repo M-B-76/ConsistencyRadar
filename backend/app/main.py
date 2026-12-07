@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.api.routes import ingestion_service, router
+from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.auth import (
     SESSION_COOKIE,
     TokenAuthMiddleware,
@@ -31,6 +32,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+configure_logging()
+
 app = FastAPI(
     title="Consistency Radar",
     description="Evidence-based consistency and knowledge-drift detection.",
@@ -40,6 +43,7 @@ app = FastAPI(
 # Middleware added later runs first: CORS wraps authentication so that 401
 # responses still carry CORS headers and preflight requests pass through.
 app.add_middleware(TokenAuthMiddleware)
+app.add_middleware(RequestLogMiddleware)
 app.add_middleware(
     CORSMiddleware,
     # The dashboard served at /app is same-origin; these cover a separately

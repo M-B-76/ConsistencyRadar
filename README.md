@@ -239,6 +239,11 @@ the configured chat and embedding models are installed (`200` when ready,
 | `API_TOKEN` | unset | Require this token for the API (see Access token). |
 | `CORS_ORIGINS` | `http://127.0.0.1:5500,http://localhost:5500` | Origins allowed to call the API from a separately served dashboard. |
 | `FRONTEND_PATH` | `frontend/` | Dashboard files served at `/app`. |
+| `LOG_FORMAT` | `text` | `json` for one JSON object per line (ids, counts, timings; never document text). |
+| `LOG_LEVEL` | `INFO` | Application log level. |
+| `OLLAMA_NUM_CTX` | `2048` | Context window for Ollama chat requests; small keeps more of the model on the GPU. |
+| `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model loaded between requests. |
+| `LLM_CLAIM_EXTRACTION` | `true` | Let LLM analysis runs extract statements without numbers. |
 
 List endpoints for documents, claims, and findings accept optional `limit`
 (1–1000) and `offset` query parameters.
