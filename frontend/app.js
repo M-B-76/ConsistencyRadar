@@ -421,7 +421,8 @@ async function openProject(project) {
   projectId = project.id;
   $("project-id").textContent = `Project: ${project.name}`;
   $("project-select").value = project.id;
-  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project"]) $(id).hidden = false;
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project", "external-llm-setting"]) $(id).hidden = false;
+  $("allow-external-llm").checked = Boolean(project.allow_external_llm);
   try { localStorage.setItem(LAST_PROJECT_KEY, project.id); } catch { /* storage unavailable */ }
   await refreshDashboard();
 }
@@ -440,9 +441,26 @@ confirmClick($("delete-project"), async () => {
   await request(`/api/projects/${projectId}`, {method: "DELETE"});
   projectId = null;
   try { localStorage.removeItem(LAST_PROJECT_KEY); } catch { /* storage unavailable */ }
-  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project"]) $(id).hidden = true;
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project", "external-llm-setting"]) $(id).hidden = true;
   $("project-id").textContent = `${name} was deleted.`;
   await loadProjectList();
+});
+
+$("allow-external-llm").addEventListener("change", async (event) => {
+  const allowed = event.target.checked;
+  try {
+    await request(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({allow_external_llm: allowed}),
+    });
+    showMessage(allowed
+      ? "External LLM providers are now allowed for this project: claim text may leave your network."
+      : "External LLM providers are disabled for this project.");
+  } catch (error) {
+    event.target.checked = !allowed;
+    showMessage(error.message);
+  }
 });
 
 $("project-select").addEventListener("change", async (event) => {

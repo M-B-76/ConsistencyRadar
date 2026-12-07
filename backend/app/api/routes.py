@@ -15,6 +15,7 @@ from app.models.schemas import (
     AnalysisRunHistoryEntry,
     ProjectCreate,
     ProjectResponse,
+    ProjectUpdate,
     RuleCreate,
     RuleResponse,
     RuleUpdate,
@@ -22,7 +23,7 @@ from app.models.schemas import (
     SourceChangesResponse,
     SourceResponse,
 )
-from app.services.ingestion.service import ActiveRunError, IngestionService
+from app.services.ingestion.service import ActiveRunError, ExternalLLMNotAllowed, IngestionService
 from app.services.reports.builder import FORMATS
 
 router = APIRouter(prefix="/api")
@@ -43,6 +44,18 @@ def create_project(payload: ProjectCreate) -> ProjectResponse:
 def list_projects() -> list[ProjectResponse]:
     """All projects, newest first."""
     return ingestion_service.list_projects()
+
+
+@router.patch("/projects/{project_id}", response_model=ProjectResponse, tags=["projects"])
+def update_project(project_id: str, payload: ProjectUpdate) -> ProjectResponse:
+    """Rename a project or change whether external LLM providers may be used for it."""
+    try:
+        return ingestion_service.update_project(project_id, payload.name, payload.allow_external_llm)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
 
 
 @router.delete("/projects/{project_id}", tags=["projects"])
@@ -214,6 +227,8 @@ def list_claims(
 def analyze_project(project_id: str, provider: str = "deterministic") -> list[FindingResponse]:
     try:
         return ingestion_service.analyze(project_id, provider)
+    except ExternalLLMNotAllowed as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error))
     except RuntimeError as error:
@@ -240,6 +255,8 @@ def start_analysis_run(
         run = ingestion_service.create_analysis_run(project_id, provider)
         background_tasks.add_task(ingestion_service.execute_analysis_run, run.id)
         return run
+    except ExternalLLMNotAllowed as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
     except ActiveRunError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

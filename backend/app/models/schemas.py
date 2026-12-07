@@ -15,6 +15,12 @@ class ProjectResponse(BaseModel):
     id: str
     name: str
     created_at: datetime
+    allow_external_llm: bool = False
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    allow_external_llm: bool | None = None
 
 
 class DocumentResponse(BaseModel):

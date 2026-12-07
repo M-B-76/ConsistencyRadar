@@ -48,6 +48,14 @@ ACTIVE_RUN_STATUSES = ("queued", "running")
 logger = get_logger("service")
 
 
+# Providers that send claim text off the local network.
+EXTERNAL_PROVIDERS = {"azure"}
+
+
+class ExternalLLMNotAllowed(Exception):
+    """The project does not allow sending its content to an external LLM provider."""
+
+
 class ActiveRunError(Exception):
     """An analysis run is already queued or running for the project."""
 
@@ -133,6 +141,33 @@ class IngestionService:
         )
         if active is not None and not self._is_stale(active):
             raise ActiveRunError(self._analysis_run_response(active))
+
+    def update_project(
+        self, project_id: str, name: str | None = None, allow_external_llm: bool | None = None
+    ) -> ProjectResponse:
+        with self._session_factory() as session:
+            project = session.get(Project, project_id)
+            if project is None:
+                raise KeyError(project_id)
+            if name is not None:
+                project.name = name
+            if allow_external_llm is not None:
+                project.allow_external_llm = allow_external_llm
+                logger.info(
+                    "external LLM setting changed",
+                    extra={"project_id": project_id, "allow_external_llm": allow_external_llm},
+                )
+            session.commit()
+            return self._project_response(project)
+
+    @staticmethod
+    def _check_provider_allowed(project: Project, provider: str) -> None:
+        if provider in EXTERNAL_PROVIDERS and not project.allow_external_llm:
+            raise ExternalLLMNotAllowed(
+                f"Project '{project.name}' does not allow sending content to external LLM "
+                f"providers ({provider}). Enable allow_external_llm for this project first, or "
+                "use the local Ollama provider."
+            )
 
     def list_projects(self) -> list[ProjectResponse]:
         with self._session_factory() as session:
@@ -368,8 +403,10 @@ class IngestionService:
         self._validate_provider(provider)
         settings = AnalysisSettings.from_environment()
         with self._session_factory() as session:
-            if session.get(Project, project_id) is None:
+            project = session.get(Project, project_id)
+            if project is None:
                 raise KeyError(project_id)
+            self._check_provider_allowed(project, provider)
             run_analysis(
                 session, project_id, provider, self._llm_factory, settings=settings,
                 embed=self._embedding_provider.embed_many,
@@ -381,8 +418,10 @@ class IngestionService:
         self._validate_provider(provider)
         AnalysisSettings.from_environment()  # reject invalid configuration before queueing
         with self._session_factory() as session:
-            if session.get(Project, project_id) is None:
+            project = session.get(Project, project_id)
+            if project is None:
                 raise KeyError(project_id)
+            self._check_provider_allowed(project, provider)
             active = session.scalar(
                 select(AnalysisRun)
                 .where(
@@ -761,7 +800,12 @@ class IngestionService:
 
     @staticmethod
     def _project_response(project: Project) -> ProjectResponse:
-        return ProjectResponse(id=project.id, name=project.name, created_at=project.created_at)
+        return ProjectResponse(
+            id=project.id,
+            name=project.name,
+            created_at=project.created_at,
+            allow_external_llm=bool(project.allow_external_llm),
+        )
 
     @staticmethod
     def _analysis_run_response(run: AnalysisRun) -> AnalysisRunResponse:

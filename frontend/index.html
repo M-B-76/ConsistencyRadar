@@ -36,6 +36,10 @@
             <button id="delete-project" type="button" class="link-button danger" hidden>Delete project</button>
           </div>
         </div>
+        <label id="external-llm-setting" class="checkbox-setting" hidden>
+          <input id="allow-external-llm" type="checkbox" />
+          Allow sending this project's claims to external LLM providers (Azure OpenAI)
+        </label>
         <p id="project-id" class="muted">No project selected.</p>
       </section>
 
@@ -97,7 +101,8 @@
           <div class="analysis-actions">
             <select id="analysis-provider" aria-label="Analysis provider">
               <option value="deterministic">Deterministic</option>
-              <option value="ollama">Qwen via Ollama</option>
+              <option value="ollama">Qwen via Ollama (local network)</option>
+              <option value="azure">Azure OpenAI (external)</option>
             </select>
             <button id="analyze" type="button">Run analysis</button>
           </div>

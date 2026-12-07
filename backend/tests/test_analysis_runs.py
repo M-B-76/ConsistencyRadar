@@ -270,3 +270,32 @@ def test_deterministic_conflicts_are_kept_without_asking_the_model(make_service)
     assert stored.status == "completed"
     assert stored.finding_count == 1
     assert llm.calls == 0
+
+
+def test_external_llm_providers_need_project_permission(make_service) -> None:
+    from app.services.ingestion.service import ExternalLLMNotAllowed
+
+    llm = FakeLLM()
+    service = make_service(llm)
+    project = _project_with_conflict(service)
+    assert project.allow_external_llm is False
+
+    with pytest.raises(ExternalLLMNotAllowed, match="does not allow"):
+        service.create_analysis_run(project.id, "azure")
+    with pytest.raises(ExternalLLMNotAllowed):
+        service.analyze(project.id, "azure")
+    assert llm.calls == 0
+    service.create_analysis_run(project.id, "ollama")  # the local provider is allowed
+
+    service.recover_interrupted_runs()
+    assert service.update_project(project.id, allow_external_llm=True).allow_external_llm is True
+    service.analyze(project.id, "azure")
+
+
+def test_external_llm_refusal_is_403_over_the_api():
+    project = client.post("/api/projects", json={"name": "Private"}).json()
+
+    assert client.post(f"/api/projects/{project['id']}/analysis-runs?provider=azure").status_code == 403
+    assert client.post(f"/api/projects/{project['id']}/analyze?provider=azure").status_code == 403
+    updated = client.patch(f"/api/projects/{project['id']}", json={"allow_external_llm": True})
+    assert updated.json()["allow_external_llm"] is True
