@@ -9,6 +9,7 @@ from fastapi import UploadFile
 from sqlalchemy import func, select, text
 from app.core.database import create_session_factory, initialize_database
 from app.core.logging import get_logger
+from app.services import notifications
 from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
 from app.models.schemas import (
     ChunkResponse,
@@ -77,9 +78,12 @@ class IngestionService:
         embedding_provider: EmbeddingProvider | None = None,
         storage: LocalSourceStorage | None = None,
         llm_factory=None,
+        notifier=None,
     ) -> None:
         self._session_factory = create_session_factory(database_url)
         self._llm_factory = llm_factory or default_llm_factory
+        # Sends a webhook message; replaceable in tests.
+        self._notify = notifier or notifications.send
         self._embedding_provider = embedding_provider or embedding_provider_from_environment()
         self._storage = storage or LocalSourceStorage()
         initialize_database(self._session_factory)
@@ -495,6 +499,22 @@ class IngestionService:
                     "timings_ms": run.timings,
                 },
             )
+            self._notify_new_findings(session, run)
+
+    def _notify_new_findings(self, session, run: AnalysisRun) -> None:
+        try:
+            settings = notifications.notification_settings()
+        except ValueError as error:
+            logger.warning("notifications misconfigured", extra={"error": str(error)})
+            return
+        if settings is None:
+            return
+        new = session.scalars(
+            select(Finding).where(Finding.run_id == run.id, Finding.status == "needs_review")
+        ).all()
+        message = notifications.build_message(session.get(Project, run.project_id), run.id, new, settings)
+        if message is not None:
+            self._notify(message, settings["url"])
 
     def recover_interrupted_runs(self) -> int:
         """Mark runs left queued/running by a previous process as failed.

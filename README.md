@@ -271,6 +271,10 @@ the configured chat and embedding models are installed (`200` when ready,
 | `OLLAMA_NUM_CTX` | `2048` | Context window for Ollama chat requests; small keeps more of the model on the GPU. |
 | `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model loaded between requests. |
 | `LLM_CLAIM_EXTRACTION` | `true` | Let LLM analysis runs extract statements without numbers. |
+| `NOTIFY_WEBHOOK_URL` | unset | Incoming webhook (Slack-compatible `{"text": ...}`) called when a run finds new findings. |
+| `NOTIFY_MIN_SEVERITY` | `HIGH` | Lowest severity that triggers a notification. |
+| `NOTIFY_INCLUDE_TEXT` | `false` | Include claim text in notifications (otherwise only counts, project name, and a link). |
+| `PUBLIC_BASE_URL` | `http://127.0.0.1:8000` | Base URL for dashboard links in notifications. |
 
 List endpoints for documents, claims, and findings accept optional `limit`
 (1–1000) and `offset` query parameters.
