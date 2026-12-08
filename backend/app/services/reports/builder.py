@@ -32,7 +32,9 @@ def build_report(data: dict, report_format: str) -> str:
     raise ValueError(f"format must be one of: {', '.join(FORMATS)}.")
 
 
-def report_data(project, sources, rules, groups, findings, statuses: set[str] | None) -> dict:
+def report_data(
+    project, sources, rules, groups, findings, statuses: set[str] | None, unsupported=()
+) -> dict:
     """Assemble the report content; ``statuses`` limits which findings are included."""
     included = [f for f in findings if statuses is None or f.status in statuses]
     included_ids = {f.id for f in included}
@@ -67,6 +69,10 @@ def report_data(project, sources, rules, groups, findings, statuses: set[str] | 
                 "findings": [finding.model_dump(mode="json") for finding in issue["findings"]],
             }
             for issue in issues
+        ],
+        "unsupported_claims": [
+            check.model_dump(mode="json") for check in unsupported
+            if statuses is None or check.status in statuses
         ],
     }
 
@@ -135,6 +141,16 @@ def _markdown(data: dict) -> str:
                 f"  - B: \"{finding['claim_b']['text']}\" ({_location(finding['claim_b'])})",
             ]
         lines.append("")
+    if data["unsupported_claims"]:
+        lines += ["## Unsupported claims", ""]
+        for check in data["unsupported_claims"]:
+            searched = ", ".join(sorted({excerpt["filename"] for excerpt in check["searched"]})) or "nothing"
+            lines += [
+                f"- **{check['verdict']}** · {round(check['confidence'] * 100)}% · {_status(check['status'])}",
+                f"  - \"{check['claim']['text']}\" ({_location(check['claim'])})",
+                f"  - {check['explanation']} Searched: {searched}.",
+            ]
+        lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -197,6 +213,12 @@ def _html(data: dict) -> str:
         f"<li>[{e(r['severity'])}] {e(r['text'])}{'' if r['enabled'] else ' (disabled)'}</li>"
         for r in data["rules"]
     )
+    unsupported_html = "".join(
+        f"<li><p><strong>{e(c['verdict'])}</strong> · {round(c['confidence'] * 100)}% · "
+        f"{e(_status(c['status']))}</p><blockquote>{e(c['claim']['text'])}"
+        f"<cite>{e(_location(c['claim']))}</cite></blockquote><p>{e(c['explanation'])}</p></li>"
+        for c in data["unsupported_claims"]
+    )
     sources = "".join(
         f"<li>{e(s['filename'])} ({e(s['source_type'])})</li>" for s in data["sources"]
     )
@@ -222,5 +244,6 @@ cite {{ color: #475467; display: block; font-size: 12px; font-style: normal; }}
 <h2>Sources</h2><ul>{sources}</ul>
 {f'<h2>Compliance rules</h2><ul>{rules}</ul>' if rules else ''}
 <h2>Issues</h2>{''.join(issues_html) or '<p>No findings.</p>'}
+{f'<h2>Unsupported claims</h2><ol class="findings">{unsupported_html}</ol>' if unsupported_html else ''}
 </body></html>
 """

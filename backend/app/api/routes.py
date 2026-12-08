@@ -8,6 +8,7 @@ from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
     FindingResponse,
+    EvidenceCheckResponse,
     FindingGroupResponse,
     FindingStatusUpdate,
     FindingSummaryResponse,
@@ -446,6 +447,39 @@ def project_report(
     if download:
         headers["Content-Disposition"] = f'attachment; filename="consistency-report.{extension}"'
     return Response(content=body, media_type=media_type, headers=headers)
+
+
+@router.get(
+    "/projects/{project_id}/unsupported-claims",
+    response_model=list[EvidenceCheckResponse],
+    tags=["analysis"],
+)
+def unsupported_claims(project_id: str, include_supported: bool = False) -> list[EvidenceCheckResponse]:
+    """Capability, performance, and certification claims without supporting evidence."""
+    try:
+        return ingestion_service.evidence_checks(project_id, include_supported)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.patch(
+    "/projects/{project_id}/unsupported-claims/{check_id}",
+    response_model=EvidenceCheckResponse,
+    tags=["analysis"],
+)
+def update_unsupported_claim(
+    project_id: str, check_id: str, payload: FindingStatusUpdate
+) -> EvidenceCheckResponse:
+    try:
+        return ingestion_service.update_evidence_check_status(project_id, check_id, payload.status)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or evidence check was not found.",
+        )
 
 
 @router.get("/projects/{project_id}/quality", tags=["analysis"])

@@ -135,6 +135,28 @@ class Finding(Base):
     claim_b: Mapped[Claim] = relationship(foreign_keys=[claim_b_id])
 
 
+class EvidenceCheck(Base):
+    """Whether a capability or performance claim is backed by evidence in other sources."""
+
+    __tablename__ = "evidence_checks"
+    __table_args__ = (UniqueConstraint("claim_id", "model", name="uq_evidence_check"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
+    claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), nullable=False)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    model: Mapped[str] = mapped_column(String(150), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    confidence: Mapped[float] = mapped_column(nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    # Excerpts that were searched: chunk/document ids, filename, page, section, offsets.
+    evidence: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    cited_excerpt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="needs_review")
+    created_at: Mapped[datetime] = mapped_column(nullable=False)
+    claim: Mapped[Claim] = relationship()
+
+
 class Rule(Base):
     """An explicit compliance rule, stored as a claim in the project's rules source."""
 

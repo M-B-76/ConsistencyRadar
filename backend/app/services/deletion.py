@@ -12,7 +12,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
-    AnalysisRun, Chunk, Claim, Document, Finding, PairComparison, Project, Rule, Source,
+    AnalysisRun, Chunk, Claim, Document, EvidenceCheck, Finding, PairComparison, Project, Rule, Source,
 )
 from app.services.storage.local import LocalSourceStorage
 
@@ -34,6 +34,7 @@ def delete_sources(session: Session, storage: LocalSourceStorage, source_ids: li
             or_(PairComparison.claim_a_id.in_(claim_ids), PairComparison.claim_b_id.in_(claim_ids))
         )
     )
+    session.execute(delete(EvidenceCheck).where(EvidenceCheck.claim_id.in_(claim_ids)))
     session.execute(delete(Rule).where(Rule.claim_id.in_(claim_ids)))
     session.execute(delete(Claim).where(Claim.id.in_(claim_ids)))
     session.execute(delete(Chunk).where(Chunk.document_id.in_(document_ids)))
@@ -81,6 +82,7 @@ def delete_project(session: Session, storage: LocalSourceStorage, project: Proje
     session.execute(delete(Finding).where(Finding.project_id == project.id))
     session.execute(delete(PairComparison).where(PairComparison.project_id == project.id))
     session.execute(delete(Rule).where(Rule.project_id == project.id))
+    session.execute(delete(EvidenceCheck).where(EvidenceCheck.project_id == project.id))
     session.execute(delete(AnalysisRun).where(AnalysisRun.project_id == project.id))
     session.execute(delete(Project).where(Project.id == project.id))
     storage.delete_project(project.id)

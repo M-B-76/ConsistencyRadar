@@ -46,6 +46,7 @@ async function refreshDashboard() {
   renderRules(rules);
   renderFindings();
   renderRunHistory(await request(`/api/projects/${projectId}/analysis-runs?limit=10`));
+  renderUnsupported(await request(`/api/projects/${projectId}/unsupported-claims`));
   renderExportLinks();
 }
 
@@ -66,6 +67,38 @@ function renderRunHistory(runs) {
       : `${run.new_findings} new, ${run.resolved_findings} resolved`;
     item.innerHTML = `<strong>${when.toLocaleString()}</strong> · ${escapeHtml(run.provider)} · ${escapeHtml(run.status)}${seconds} · ${outcome}`;
     return item;
+  }));
+}
+
+function renderUnsupported(checks) {
+  $("unsupported").hidden = !checks.length;
+  $("unsupported-list").replaceChildren(...checks.map((check) => {
+    const article = document.createElement("article");
+    article.className = `finding severity-${check.verdict === "contradicted" ? "high" : "medium"}`;
+    const searched = [...new Set(check.searched.map((excerpt) => excerpt.filename))];
+    const label = check.verdict === "contradicted" ? "Contradicted by other sources" : "No supporting evidence found";
+    article.innerHTML = `
+      <h3>${label} · ${Math.round(check.confidence * 100)}% confidence</h3>
+      <p class="meta">${escapeHtml(check.status.replace("_", " "))} · searched ${searched.map(escapeHtml).join(", ") || "nothing"} · ${escapeHtml(check.model)}</p>
+      <p>${escapeHtml(check.explanation)}</p>
+      <div class="evidence">${renderClaim("CLAIM", check.claim)}</div>
+      <div class="status-control">
+        <label for="check-status-${check.id}">Status</label>
+        <select id="check-status-${check.id}">${renderStatusOptions(check.status)}</select>
+        <button type="button" class="save-status">Save status</button>
+      </div>`;
+    article.querySelector(".save-status").addEventListener("click", async () => {
+      try {
+        await request(`/api/projects/${projectId}/unsupported-claims/${check.id}`, {
+          method: "PATCH",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({status: $(`check-status-${check.id}`).value}),
+        });
+        showMessage("Status updated.");
+        await refreshDashboard();
+      } catch (error) { showMessage(error.message); }
+    });
+    return article;
   }));
 }
 
@@ -564,6 +597,7 @@ const PHASE_LABELS = {
   loading_claims: "Loading claims",
   deterministic: "Comparing values",
   compliance: "Checking compliance rules",
+  evidence_check: "Checking claims against evidence",
   retrieval: "Finding similar claims",
   semantic: "Comparing with the model",
   saving_findings: "Saving findings",

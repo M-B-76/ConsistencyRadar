@@ -239,6 +239,18 @@ server), and when something changed runs an analysis and prints how many
 findings were added and resolved. `--watch SECONDS` repeats until interrupted;
 `API_TOKEN` is sent when set.
 
+### Unsupported claims
+
+In analysis runs with an LLM provider, capability, performance, and
+certification claims ("supports 50,000 concurrent users", "99.99% uptime",
+"SOC 2 certified") are checked against the most similar excerpts of the
+project's *other* documents. The model answers supported, contradicted, or
+unsupported; "supported" must cite an excerpt. Unsupported and contradicted
+claims are listed at `GET /api/projects/{project_id}/unsupported-claims` (add
+`include_supported=true` for all), have a review status (`PATCH`), appear in
+the dashboard and in reports, and each claim is checked once per model.
+`UNSUPPORTED_CLAIM_CHECK=false` turns the check off.
+
 ### Background analysis runs
 
 `POST /api/projects/{project_id}/analysis-runs?provider=...` queues a run and
@@ -275,6 +287,7 @@ the configured chat and embedding models are installed (`200` when ready,
 | `OLLAMA_NUM_CTX` | `2048` | Context window for Ollama chat requests; small keeps more of the model on the GPU. |
 | `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model loaded between requests. |
 | `LLM_CLAIM_EXTRACTION` | `true` | Let LLM analysis runs extract statements without numbers. |
+| `UNSUPPORTED_CLAIM_CHECK` | `true` | Check capability/performance claims for supporting evidence in LLM runs. |
 | `NOTIFY_WEBHOOK_URL` | unset | Incoming webhook (Slack-compatible `{"text": ...}`) called when a run finds new findings. |
 | `NOTIFY_MIN_SEVERITY` | `HIGH` | Lowest severity that triggers a notification. |
 | `NOTIFY_INCLUDE_TEXT` | `false` | Include claim text in notifications (otherwise only counts, project name, and a link). |

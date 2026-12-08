@@ -10,7 +10,9 @@ from sqlalchemy import func, select, text
 from app.core.database import create_session_factory, initialize_database
 from app.core.logging import get_logger
 from app.services import notifications
-from app.models.entities import AnalysisRun, Claim, Chunk, Document, Finding, Project, Rule, Source
+from app.models.entities import (
+    AnalysisRun, Claim, Chunk, Document, EvidenceCheck, Finding, Project, Rule, Source,
+)
 from app.models.schemas import (
     ChunkResponse,
     ClaimResponse,
@@ -20,6 +22,7 @@ from app.models.schemas import (
     FindingSummaryResponse,
     AnalysisRunResponse,
     AnalysisRunHistoryEntry,
+    EvidenceCheckResponse,
     IngestionStats,
     ProjectResponse,
     RuleResponse,
@@ -709,6 +712,7 @@ class IngestionService:
             self.finding_groups(project_id),
             self.list_findings(project_id),
             statuses,
+            self.evidence_checks(project_id),
         )
         return build_report(data, report_format)
 
@@ -721,6 +725,52 @@ class IngestionService:
                     raise KeyError(project_id)
                 statement = statement.where(Finding.project_id == project_id)
             return quality_report(session.scalars(statement).all())
+
+    def evidence_checks(
+        self, project_id: str, include_supported: bool = False
+    ) -> list[EvidenceCheckResponse]:
+        """Capability claims checked against other sources; unsupported ones by default."""
+        with self._session_factory() as session:
+            if session.get(Project, project_id) is None:
+                raise KeyError(project_id)
+            statement = select(EvidenceCheck).where(EvidenceCheck.project_id == project_id)
+            if not include_supported:
+                statement = statement.where(EvidenceCheck.verdict != "supported")
+            checks = session.scalars(
+                statement.order_by(EvidenceCheck.verdict, EvidenceCheck.confidence.desc(), EvidenceCheck.id)
+            ).all()
+            return [self._evidence_response(check) for check in checks]
+
+    def update_evidence_check_status(
+        self, project_id: str, check_id: str, status: str
+    ) -> EvidenceCheckResponse:
+        with self._session_factory() as session:
+            check = session.scalar(
+                select(EvidenceCheck).where(
+                    EvidenceCheck.id == check_id, EvidenceCheck.project_id == project_id
+                )
+            )
+            if check is None:
+                raise KeyError(check_id)
+            check.status = status
+            session.commit()
+            return self._evidence_response(check)
+
+    @staticmethod
+    def _evidence_response(check: EvidenceCheck) -> EvidenceCheckResponse:
+        return EvidenceCheckResponse(
+            id=check.id,
+            verdict=check.verdict,
+            confidence=check.confidence,
+            explanation=check.explanation,
+            status=check.status,
+            model=check.model,
+            run_id=check.run_id,
+            created_at=check.created_at,
+            claim=IngestionService._finding_claim_response(check.claim),
+            searched=check.evidence or [],
+            cited_excerpt=check.cited_excerpt,
+        )
 
     def finding_groups(self, project_id: str) -> list[FindingGroupResponse]:
         with self._session_factory() as session:

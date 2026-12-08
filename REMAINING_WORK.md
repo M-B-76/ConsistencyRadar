@@ -63,12 +63,12 @@ is the main open quality problem.
 | 3 | Evaluation | Mostly done |
 | 4 | Richer claim structure | Mostly done |
 | 5 | Claim normalization | Mostly done |
-| 6 | Unsupported-claim detection | Not started (needs the LLM host) |
+| 6 | Unsupported-claim detection | Built, not yet measured on the LLM host |
 | 7 | Outdated-information detection | Done for versions of a file |
 | 8 | Compliance rules | Done |
 | 9 | Recommendations | Done (rule-based) |
 | 10 | DOCX / HTML (and spreadsheets) | Done |
-| 11 | Source-code and configuration ingestion | Mostly done (no Git history, no dependency manifests) |
+| 11 | Source-code and configuration ingestion | Mostly done (no Git history) |
 | 12 | Documentation-versus-code analysis | Partly done (via code facts and the LLM) |
 | 13 | Alembic migrations | Done |
 | 14 | PostgreSQL | Partly done (DDL checked, never run on a server) |
@@ -83,7 +83,7 @@ is the main open quality problem.
 | 23 | Monitoring | Mostly done |
 | 24 | Continuous monitoring | Partly done (`sync --watch`) |
 | 25 | CI / pull-request integration | Done (CLI) |
-| 26 | Notifications | Not started |
+| 26 | Notifications | Done (webhook) |
 | 27 | Reports and exports | Done |
 | 28 | Feedback and false-positive tracking | Done |
 
@@ -127,8 +127,9 @@ does not lose recall:
 
 ### 6. Unsupported claims
 
-Find claims (e.g. "supports 50,000 concurrent users") with no supporting
-evidence anywhere in the project: semantic search plus an LLM judgement.
+Built (evidence check phase in LLM runs) and tested with a scripted model;
+measure it on real documents with the LLM host, and extend the selection of
+checkable claims beyond the keyword list if needed.
 
 ### 7. Outdated information
 
@@ -180,12 +181,11 @@ re-analysing only the claims affected by a change.
 
 ### 26. Notifications
 
-Email or Slack for new critical findings (e.g. from `sync` or a webhook).
+Webhook notifications exist (Slack-compatible). Email delivery is not built.
 
 ## Recommended next milestone
 
 1. With the LLM host: measure and reduce false positives on long prose, and
    turn the two real documents into labelled evaluation cases.
-2. Unsupported-claim detection (item 6).
-3. Run PostgreSQL and the Docker build in CI.
-4. Notifications for new critical findings (item 26).
+2. Measure unsupported-claim detection on real documents (item 6).
+3. Push, and check the new PostgreSQL and Docker CI jobs.

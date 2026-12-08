@@ -207,6 +207,20 @@ class SourceChangesResponse(BaseModel):
     unchanged_count: int
 
 
+class EvidenceCheckResponse(BaseModel):
+    id: str
+    verdict: str
+    confidence: float
+    explanation: str
+    status: str
+    model: str
+    run_id: str | None = None
+    created_at: datetime
+    claim: FindingClaimResponse
+    searched: list[dict]
+    cited_excerpt: int | None = None
+
+
 class FindingSummaryResponse(BaseModel):
     total: int
     by_severity: dict[str, int]

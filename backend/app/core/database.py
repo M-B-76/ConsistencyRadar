@@ -28,6 +28,11 @@ def create_session_factory(url: str | None = None) -> sessionmaker[Session]:
 
 MIGRATIONS_PATH = Path(__file__).resolve().parents[1] / "migrations"
 BASELINE_REVISION = "0001"
+# Tables created by the baseline revision; databases older than migrations may lack some.
+BASELINE_TABLES = (
+    "projects", "analysis_runs", "sources", "documents", "chunks", "claims",
+    "findings", "pair_comparisons", "rules",
+)
 
 
 def initialize_database(session_factory: sessionmaker[Session]) -> None:
@@ -47,7 +52,11 @@ def initialize_database(session_factory: sessionmaker[Session]) -> None:
         if "projects" in tables and "alembic_version" not in tables:
             if engine.dialect.name == "sqlite":
                 _migrate_sqlite_schema(connection)
-            Base.metadata.create_all(connection)
+            # Only tables of the baseline revision: later revisions create their own.
+            Base.metadata.create_all(
+                connection,
+                tables=[Base.metadata.tables[name] for name in BASELINE_TABLES],
+            )
             command.stamp(config, BASELINE_REVISION)
         command.upgrade(config, "head")
 

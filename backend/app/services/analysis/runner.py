@@ -31,8 +31,9 @@ from sqlalchemy.orm import Session
 
 from app.core.http_errors import timeout_from_environment
 from app.models.entities import (
-    AnalysisRun, Chunk, Claim, Document, Finding, PairComparison, Rule, Source,
+    AnalysisRun, Chunk, Claim, Document, EvidenceCheck, Finding, PairComparison, Rule, Source,
 )
+from app.services.analysis.evidence_check import check_claim, is_checkable, nearest_excerpts
 from app.services.analysis.candidates import retrieve_candidate_pairs
 from app.services.analysis.comparator import compare_claims, rules_can_decide
 from app.services.analysis.semantic import compare_with_llm
@@ -55,6 +56,7 @@ class AnalysisSettings:
     max_pairs: int = 500
     timeout_seconds: float = 1800.0
     llm_claim_extraction: bool = True
+    evidence_check: bool = True
 
     @classmethod
     def from_environment(cls) -> "AnalysisSettings":
@@ -63,6 +65,8 @@ class AnalysisSettings:
             max_pairs=int(os.getenv("ANALYSIS_MAX_PAIRS", "500")),
             timeout_seconds=timeout_from_environment("ANALYSIS_TIMEOUT_SECONDS", 1800.0),
             llm_claim_extraction=os.getenv("LLM_CLAIM_EXTRACTION", "true").lower()
+            not in {"0", "false", "no", "off"},
+            evidence_check=os.getenv("UNSUPPORTED_CLAIM_CHECK", "true").lower()
             not in {"0", "false", "no", "off"},
         )
         if settings.max_pairs < 1:
@@ -261,6 +265,9 @@ def run_analysis(
                 "Check that the configured model follows JSON instructions."
             )
 
+    if llm is not None and settings.evidence_check and not timed_out:
+        _check_evidence(session, project_id, claims, llm, run, progress, deadline)
+
     progress.phase("saving_findings")
     run_id = run.id if run is not None else None
     _retire_outdated_findings(session, project_id, run_id)
@@ -273,6 +280,58 @@ def run_analysis(
             f"{run.progress_current if run else '?'} of {run.progress_total if run else '?'} pairs. "
             "Findings and comparisons so far were saved; start the analysis again to continue."
         )
+
+
+def _check_evidence(session, project_id, claims, llm, run, progress, deadline) -> None:
+    """Record whether capability/performance claims are backed by other sources."""
+    model = getattr(llm, "model_name", "") or "llm"
+    checked = set(session.scalars(
+        select(EvidenceCheck.claim_id).where(EvidenceCheck.project_id == project_id, EvidenceCheck.model == model)
+    ))
+    targets = [claim for claim in claims if claim.id not in checked and is_checkable(claim)]
+    if not targets:
+        return
+    chunks = session.scalars(
+        select(Chunk)
+        .join(Chunk.document)
+        .join(Document.source)
+        .where(
+            Source.project_id == project_id,
+            Source.source_type != RULES_SOURCE_TYPE,
+            Source.superseded_at.is_(None),
+        )
+    ).all()
+    progress.phase("evidence_check", total=len(targets))
+    for index, claim in enumerate(targets, start=1):
+        if time.monotonic() > deadline:
+            break  # the remaining claims are checked by the next run
+        excerpts = nearest_excerpts(claim, chunks)
+        if not excerpts:
+            progress.update(progress_current=index)
+            continue  # nothing else in the project to compare with
+        try:
+            result = check_claim(claim, excerpts, llm)
+        except ValueError:
+            progress.update(progress_current=index)
+            continue
+        session.add(
+            EvidenceCheck(
+                id=str(uuid4()),
+                project_id=project_id,
+                claim_id=claim.id,
+                run_id=run.id if run is not None else None,
+                model=model,
+                verdict=result.verdict,
+                confidence=result.confidence,
+                explanation=result.explanation,
+                evidence=result.excerpts,
+                cited_excerpt=result.cited,
+                status="resolved" if result.verdict == "supported" else "needs_review",
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+        progress.update(progress_current=index)
+    session.commit()
 
 
 def _extract_statements(session, project_id, llm, embed, embedding_model, progress, deadline) -> None:
