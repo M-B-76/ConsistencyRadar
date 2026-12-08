@@ -74,6 +74,10 @@ FastAPI/Flask/Express routes, the required fields of Pydantic request models,
 and model field constraints. A README saying "the session timeout is 15
 minutes" then contradicts the code. Code files without such facts are skipped
 by the CLI; function bodies and logic are not interpreted.
+Dependency manifests (`requirements*.txt`, `package.json`, `pyproject.toml`)
+become one line per declaration (`dependency fastapi = >=0.115,<1.0`,
+`runtime node = >=20`), so documented versions can be compared with declared
+ones and manifests pinning different versions of a package conflict.
 OpenAPI/Swagger documents are summarised per operation (`POST /users required
 fields = email, username`, field constraints, responses, security). Values of
 secret-looking keys and credentials in URLs are redacted from the extracted

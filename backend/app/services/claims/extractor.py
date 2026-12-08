@@ -232,7 +232,9 @@ def parse_sentence(sentence: str, config: bool = False) -> ClaimCandidate | None
 
 def _config_value(sentence: str, match: re.Match) -> _Value | None:
     start = match.start("value")
-    found = _find_value(sentence[start:], has_claim_language=True)
+    # Version specifiers (">=0.115,<1.0", "^18.2", "~=3.1") compare as written, not as numbers.
+    is_specifier = bool(re.match(r"[=<>~^!]", match.group("value")))
+    found = None if is_specifier else _find_value(sentence[start:], has_claim_language=True)
     if found is not None:
         dimension, normalized, unit, kind = found.dimension, found.normalized, found.unit, found.kind
         key_unit = _key_unit(match.group("key"))

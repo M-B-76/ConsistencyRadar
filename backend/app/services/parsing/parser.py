@@ -20,6 +20,7 @@ from pypdf.errors import PdfReadError
 from app.services.parsing.config import is_openapi, load_config, render_config, render_openapi
 from app.services.parsing.tables import read_csv, read_xlsx, render_tables
 from app.services.parsing.code import PYTHON_EXTENSIONS, render_python, render_script
+from app.services.parsing.manifests import manifest_kind, render_manifest
 
 
 SUPPORTED_TYPES = {
@@ -49,7 +50,7 @@ SUPPORTED_TYPES = {
     ".tsx": "code",
 }
 # Source types whose text is ``key = value`` configuration lines.
-CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi", "csv", "xlsx", "code"}
+CONFIG_TYPES = {"json", "yaml", "toml", "env", "ini", "openapi", "csv", "xlsx", "code", "manifest"}
 
 
 def source_type_for(filename: str) -> str | None:
@@ -57,6 +58,8 @@ def source_type_for(filename: str) -> str | None:
     name = PurePath(filename).name.lower()
     if name == ".env" or name.startswith(".env."):
         return "env"
+    if manifest_kind(name):
+        return "manifest"
     return SUPPORTED_TYPES.get(PurePath(name).suffix)
 
 
@@ -93,7 +96,11 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
         extension = PurePath(filename).suffix.lower()
         supported = ", ".join(sorted(SUPPORTED_TYPES))
         raise ValueError(f"Unsupported file type '{extension or 'unknown'}'. Supported: {supported}.")
-    parsed = _parse(source_type, content, PurePath(filename).suffix.lower())
+    if source_type == "manifest":
+        rendered, sections = render_manifest(manifest_kind(filename), _decode_text(content))
+        parsed = ParsedDocument(rendered, section_offsets=sections)
+    else:
+        parsed = _parse(source_type, content, PurePath(filename).suffix.lower())
     if not parsed.content.strip():
         if source_type == "code":
             raise NoCheckableContent(
