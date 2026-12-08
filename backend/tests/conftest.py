@@ -13,7 +13,11 @@ from pathlib import Path
 
 _TEST_ROOT = Path(tempfile.mkdtemp(prefix="consistency-radar-tests-"))
 
-os.environ["DATABASE_URL"] = f"sqlite:///{(_TEST_ROOT / 'test.db').as_posix()}"
+# TEST_DATABASE_URL runs the API-level tests against another database (CI uses
+# PostgreSQL); tests that create their own service keep using SQLite files.
+os.environ["DATABASE_URL"] = os.environ.get(
+    "TEST_DATABASE_URL", f"sqlite:///{(_TEST_ROOT / 'test.db').as_posix()}"
+)
 os.environ["SOURCE_STORAGE_PATH"] = str(_TEST_ROOT / "storage")
 os.environ["EMBEDDING_PROVIDER"] = "hash"
 
