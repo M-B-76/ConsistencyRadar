@@ -6,44 +6,53 @@ stable across revisions.
 
 ## Current status
 
-The MVP "Definition of Done" (spec §22) is met, and most Phase 2 features
-exist. What works today:
+The MVP "Definition of Done" (spec §22) is met and measured, most of Phase 2
+is built, and parts of Phase 3 exist. What works today:
 
-- **Ingestion:** TXT, Markdown, PDF, DOCX, and HTML with page and section
-  provenance; re-uploads become versions with a claim-level "what changed".
-- **Claims:** normalized values (units, bounds, versions, spelled-out numbers,
-  thousands separators) stored next to the original text.
+- **Ingestion:** TXT, Markdown, PDF, DOCX, HTML, CSV/TSV/XLSX, JSON, YAML,
+  TOML, `.env`, INI/CFG, OpenAPI/Swagger, and Python/JavaScript/TypeScript
+  source code, with page and section provenance. Re-uploads become versions
+  with a claim-level "what changed"; files without text (scanned PDFs) are
+  rejected with an explanation; secrets in configuration are redacted.
+- **Claims:** rule-based extraction with normalized values (units, bounds,
+  versions, spelled-out numbers, units named in keys), plus LLM extraction of
+  statements without numbers (the model selects source sentences by number,
+  so evidence is always exact text).
 - **Analysis:** deterministic contradictions, explicit compliance rules, and
-  hybrid LLM comparison (Ollama/Azure) with cached decisions; background runs
-  with progress, timeouts, one active run per project, and restart recovery.
+  hybrid LLM comparison (rules decide what they can; the model judges the
+  rest) with cached decisions; background runs with progress, timeouts, one
+  active run per project, restart recovery, and per-run history.
 - **Review:** findings grouped into issues with value breakdowns,
   recommendations, bulk status, an in-app evidence viewer, and automatic
-  resolution when a source version replaces the evidence.
-- **Outputs:** HTML (print to PDF), Markdown, CSV, and JSON reports; a
-  `consistency-radar check` CLI for CI and pull requests.
-- **Quality:** 36-case benchmark plus a 16-case held-out set (deterministic:
-  83% / 88% accuracy, 0 false positives), a scale test, precision tracked from
+  resolution when a new source version replaces the evidence.
+- **Outputs and automation:** HTML (print to PDF), Markdown, CSV, and JSON
+  reports; `consistency-radar check` for CI and pull requests;
+  `consistency-radar sync --watch` to keep a project in step with a folder.
+- **Quality:** 36-case benchmark and 16-case held-out set, deterministic and
+  LLM baselines recorded (see below), a scale test, precision tracked from
   reviewer decisions, CI with benchmark quality gates.
-- **Operations:** dashboard served by the API, Docker and Compose, Alembic
-  migrations, optional shared-token authentication, `/health/ollama`.
+- **Operations and security:** dashboard served by the API, Docker and
+  Compose, Alembic migrations, optional shared-token authentication, project
+  and source deletion, per-project permission for external LLM providers,
+  structured logs without document content, database and Ollama health checks.
 
-## Blocked on access to the LLM host
+### Measured quality
 
-These need the Ollama machine (or another LLM provider) and cannot be
-finished or measured without it:
+| | Accuracy | Recall | False-positive rate |
+|---|---|---|---|
+| Rules only, main set (36) | 83% | 73% | 0% |
+| Rules only, held-out (16) | 88% | 78% | 0% |
+| Rules + qwen2.5:7b, main set | 94% | 100% | 14% (2 of 14 traps) |
+| Rules + qwen2.5:7b, held-out | 100% | 100% | 0% |
 
-- Run and record the Ollama/Qwen benchmark baseline
-  (`run_benchmark.py --provider ollama`), including real latency.
-- Evaluate real long-form documents. The two handbook/report documents in the
-  local database contain contradictions that need reasoning (4 office days
-  vs. 3 remote days per week; EU-only storage vs. replicas in Singapore and
-  Virginia) — no numeric rule can catch them. Add them to the benchmark once
-  the LLM path can be measured.
-- **6. Unsupported-claim detection** — deciding that evidence is missing needs
-  semantic search plus judgement.
-- **12. Documentation-versus-code analysis** — depends on 11 and on semantic
-  comparison of descriptions with code.
-- Real embedding quality (`nomic-embed-text`) for candidate retrieval.
+Latency with the LLM: about 12 s per case on the LAN host (GPU/CPU split).
+
+On two real long-form documents the LLM path finds the real contradictions
+(4 office days vs. 3 remote days; EU-only storage vs. replicas in Singapore and
+Virginia) at 0.95 confidence, but also flags many consistent sentence pairs at
+MEDIUM severity and made one factual error ("Amsterdam is outside the EU").
+Grouping reduces this to one issue per document, but precision on long prose
+is the main open quality problem.
 
 ## Status by item
 
@@ -51,28 +60,28 @@ finished or measured without it:
 |---|---|---|
 | 1 | Large-file observability | Done |
 | 2 | Large-document performance | Mostly done |
-| 3 | Evaluation | Partly done |
+| 3 | Evaluation | Mostly done |
 | 4 | Richer claim structure | Mostly done |
 | 5 | Claim normalization | Mostly done |
-| 6 | Unsupported-claim detection | Blocked (LLM) |
-| 7 | Outdated-information detection | Done for re-uploaded versions |
+| 6 | Unsupported-claim detection | Not started (needs the LLM host) |
+| 7 | Outdated-information detection | Done for versions of a file |
 | 8 | Compliance rules | Done |
 | 9 | Recommendations | Done (rule-based) |
-| 10 | DOCX / HTML | Done |
-| 11 | Source-code and configuration ingestion | Not started |
-| 12 | Documentation-versus-code analysis | Not started (needs 11, LLM) |
+| 10 | DOCX / HTML (and spreadsheets) | Done |
+| 11 | Source-code and configuration ingestion | Mostly done (no Git history, no dependency manifests) |
+| 12 | Documentation-versus-code analysis | Partly done (via code facts and the LLM) |
 | 13 | Alembic migrations | Done |
 | 14 | PostgreSQL | Partly done (DDL checked, never run on a server) |
 | 15 | Dedicated vector store | Not started |
 | 16 | Durable worker system | Not started |
-| 17 | Analysis history | Partly done |
+| 17 | Analysis history | Done |
 | 18 | Authentication and authorization | Partly done (shared token) |
-| 19 | Sensitive-document protection | Partly done |
+| 19 | Sensitive-document protection | Mostly done |
 | 20 | Ollama host security | Partly done |
 | 21 | Deployment | Done (Docker build not yet run) |
 | 22 | CI/CD | Done |
-| 23 | Monitoring | Partly done |
-| 24 | Continuous monitoring | Not started |
+| 23 | Monitoring | Mostly done |
+| 24 | Continuous monitoring | Partly done (`sync --watch`) |
 | 25 | CI / pull-request integration | Done (CLI) |
 | 26 | Notifications | Not started |
 | 27 | Reports and exports | Done |
@@ -80,93 +89,103 @@ finished or measured without it:
 
 ## Remaining work in detail
 
+### LLM precision on long prose (highest priority)
+
+Needs the LLM host to measure. Ideas, each to be kept only if the benchmark
+does not lose recall:
+
+- Tell the comparison prompt that statements scoped to different
+  environments, products, tiers, or regions are unrelated (one of the two
+  remaining benchmark false positives).
+- Require the model to name the two conflicting values; drop answers that
+  cannot.
+- Skip document-summary sentences ("This means that the handbook
+  simultaneously establishes…") that restate other sentences.
+- A minimum confidence for `potential_inconsistency` (risky: OAuth vs. JWT
+  was found at 0.70).
+- Turn the two real documents into labelled pair-level evaluation cases.
+
 ### 2. Large-document performance
 
-- Parallel or batched LLM comparison requests (currently sequential).
-- Deterministic comparison is still quadratic within a dimension group
-  (~3 s for 3,000 claims with few distinct attributes).
-- Pagination for sources (no source list endpoint).
+- Parallel or batched LLM requests (sequential today; the host has one GPU).
+- Deterministic comparison is quadratic within a dimension group.
 
 ### 3. Evaluation
 
-- The Ollama baseline (blocked, see above).
-- Claim extraction accuracy against labelled expected claims (only coverage
-  is measured today).
+- Claim extraction accuracy against labelled expected claims.
 - Candidate retrieval precision and recall; evidence-link accuracy.
-- More cases taken from real documents rather than single sentences.
+- Real-document cases (see above).
 
 ### 4–5. Claims and normalization
 
 - Numbers separated from their noun by modifiers ("5 failed login attempts");
-  this is the only miss on the held-out set.
-- Non-numeric values ("uses PostgreSQL", `DATABASE_ENGINE=mysql`, "OAuth2").
-- Time ranges, effective dates, and date normalization.
-- Entity synonyms ("user data" vs. "customer records").
-- Attribute matching for long prose sentences (key-term sets get large).
+  the LLM path catches these, the rules do not.
+- Time ranges, effective dates, and date normalization (XLSX dates appear as
+  serial numbers).
+- Entity synonyms for the rules ("user data" vs. "customer records"); the LLM
+  path handles these.
+
+### 6. Unsupported claims
+
+Find claims (e.g. "supports 50,000 concurrent users") with no supporting
+evidence anywhere in the project: semantic search plus an LLM judgement.
 
 ### 7. Outdated information
 
-Done for versions of the same file. Still missing: inferring that one
-document is outdated relative to a *different*, newer document (by date or
-version metadata inside the documents).
+Inferring that one document is outdated relative to a *different*, newer
+document (by dates or version numbers inside the documents).
 
-### 11. Source-code and configuration ingestion
+### 11–12. Code
 
-Git repositories, source directories, configuration files (YAML, JSON, TOML,
-`.env`), API specifications (OpenAPI), and dependency manifests. The parser
-interface and `KEY = value` claim extraction are a starting point.
+Git history (which commit changed a value), dependency manifests
+(`requirements.txt`, `package.json` dependency versions vs. documented
+versions), and more frameworks (Django, Spring, Go).
 
 ### 14. PostgreSQL
 
-Run the test suite against a PostgreSQL server (e.g. a CI service container).
-Check timezone handling: timestamps are timezone-aware in code but stored in
-`TIMESTAMP WITHOUT TIME ZONE` columns.
+Run the test suite against a PostgreSQL server (e.g. a CI service container)
+and check timezone handling (aware datetimes, `TIMESTAMP WITHOUT TIME ZONE`).
 
 ### 15. Vector store
 
-Retrieval is in-process numpy over embeddings stored as JSON. Consider Qdrant
-or `pgvector` once projects exceed tens of thousands of claims.
+In-process numpy over JSON embeddings; consider Qdrant or `pgvector` beyond
+tens of thousands of claims.
 
 ### 16. Durable workers
 
-Runs use FastAPI background tasks in a single process; restart recovery marks
-interrupted runs failed and cached LLM decisions make a re-run cheap. A queue
-(RQ, Dramatiq, Celery) is needed for multiple workers, retries, and
-cancellation.
-
-### 17. Analysis history
-
-Runs, versions, and resolution notes are stored. Missing: which run created
-or resolved each finding, and comparing results between runs.
+FastAPI background tasks in one process, with restart recovery and cached LLM
+decisions. A queue (RQ, Dramatiq, Celery) is needed for several workers,
+retries, and cancellation.
 
 ### 18–20. Security
 
-- Per-user accounts and project-level permissions (today: one shared token).
-- Configurable retention and deletion of projects and sources (no delete API).
-- Encryption at rest for stored originals.
-- An explicit setting that forbids external LLM providers for a project.
-- Authentication in front of the Ollama host (proxy) and firewall guidance.
+- Per-user accounts and project-level permissions (one shared token today).
+- Encryption at rest for stored originals; configurable retention periods.
+- Authentication in front of the Ollama host (proxy) and documented firewall
+  setup (the firewall rule used during development allows one IP only).
 
 ### 21. Deployment
 
-Run `docker compose up --build` once (Docker was not running when the files
-were written) and add the image build to CI.
+Run `docker compose up --build` once and add the image build to CI.
 
 ### 23. Monitoring
 
-Structured logs, request and analysis metrics, alerts on repeated failures.
+Request and analysis metrics (e.g. Prometheus) and alerts on repeated
+failures; structured logs and health checks exist.
 
-### 24–26. Later phases
+### 24. Continuous monitoring
 
-- **24. Continuous monitoring:** watch a folder or repository and re-analyze
-  only affected claims (versioning and cached decisions make this feasible).
-- **26. Notifications:** email or Slack for new critical findings.
+`sync --watch` polls a folder. Missing: Git hooks or webhooks, and
+re-analysing only the claims affected by a change.
+
+### 26. Notifications
+
+Email or Slack for new critical findings (e.g. from `sync` or a webhook).
 
 ## Recommended next milestone
 
-1. With the LLM host: record the Ollama benchmark and analyze the two real
-   long-form documents; add them as benchmark cases.
-2. Configuration and OpenAPI ingestion (item 11) — deterministic and a
-   natural fit for the existing `KEY = value` and rule machinery.
+1. With the LLM host: measure and reduce false positives on long prose, and
+   turn the two real documents into labelled evaluation cases.
+2. Unsupported-claim detection (item 6).
 3. Run PostgreSQL and the Docker build in CI.
-4. Fix the "5 failed login attempts" extraction gap.
+4. Notifications for new critical findings (item 26).
