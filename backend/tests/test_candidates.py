@@ -57,3 +57,22 @@ def test_blocks_cover_every_pair(monkeypatch) -> None:
     pairs = retrieve_candidate_pairs(claims, threshold=0.9, max_pairs=100)
 
     assert len(pairs) == 10  # 5 choose 2
+
+
+def test_neighbor_limit_keeps_each_claims_closest_matches() -> None:
+    # Claim 0 is closest to 1, then 2, then 3; claims 1-3 are mutually distant.
+    claims = [
+        claim("0", "d0", [1.0, 0.0, 0.0, 0.0]),
+        claim("1", "d1", [0.99, 0.14, 0.0, 0.0]),
+        claim("2", "d2", [0.9, 0.0, 0.43, 0.0]),
+        claim("3", "d3", [0.8, 0.0, 0.0, 0.6]),
+    ]
+
+    unlimited = retrieve_candidate_pairs(claims, threshold=0.0)
+    limited = retrieve_candidate_pairs(claims, threshold=0.0, neighbors=1)
+
+    assert len(unlimited) == 6
+    pairs = {(p.first.id, p.second.id) for p in limited}
+    # Every claim keeps its single best match; claim 0 is the best match of all others.
+    assert pairs == {("0", "1"), ("0", "2"), ("0", "3")}
+    assert len({frozenset(p) for p in pairs}) == len(pairs)  # no duplicates

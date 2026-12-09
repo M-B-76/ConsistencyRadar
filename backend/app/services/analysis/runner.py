@@ -54,6 +54,7 @@ class AnalysisTimeout(RuntimeError):
 class AnalysisSettings:
     similarity_threshold: float = 0.35
     max_pairs: int = 500
+    neighbors: int = 0
     timeout_seconds: float = 1800.0
     llm_claim_extraction: bool = True
     evidence_check: bool = True
@@ -63,6 +64,7 @@ class AnalysisSettings:
         settings = cls(
             similarity_threshold=float(os.getenv("CLAIM_SIMILARITY_THRESHOLD", "0.35")),
             max_pairs=int(os.getenv("ANALYSIS_MAX_PAIRS", "500")),
+            neighbors=int(os.getenv("CLAIM_NEIGHBORS", "0")),
             timeout_seconds=timeout_from_environment("ANALYSIS_TIMEOUT_SECONDS", 1800.0),
             llm_claim_extraction=os.getenv("LLM_CLAIM_EXTRACTION", "true").lower()
             not in {"0", "false", "no", "off"},
@@ -175,7 +177,10 @@ def run_analysis(
 
         progress.phase("retrieval")
         candidates = retrieve_candidate_pairs(
-            claims, threshold=settings.similarity_threshold, max_pairs=settings.max_pairs + 1
+            claims,
+            threshold=settings.similarity_threshold,
+            max_pairs=settings.max_pairs + 1,
+            neighbors=settings.neighbors,
         )
         limit_reached = len(candidates) > settings.max_pairs
         already_flagged = {frozenset((c.claim_a.id, c.claim_b.id)) for c in conflicts}

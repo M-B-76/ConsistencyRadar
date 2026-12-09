@@ -23,6 +23,7 @@ def retrieve_candidate_pairs(
     claims: list[Claim],
     threshold: float = 0.35,
     max_pairs: int = 500,
+    neighbors: int = 0,
 ) -> list[ClaimPair]:
     """Return the most similar pairs of distinct claims, best first.
 
@@ -31,6 +32,11 @@ def retrieve_candidate_pairs(
     same text: same document and overlapping offsets (e.g. a sentence found by
     both extractors, or twice in overlapping chunks).
 
+    With ``neighbors`` > 0, each claim is paired only with its ``neighbors``
+    most similar claims (a pair is kept when either side ranks the other that
+    high), so the number of pairs grows with the number of claims instead of
+    its square.
+
     Claims without an embedding, or whose embedding dimension differs from the
     project's most common one (e.g. after switching embedding model), are skipped.
     """
@@ -38,6 +44,8 @@ def retrieve_candidate_pairs(
         raise ValueError("threshold must be between 0 and 1.")
     if max_pairs < 1:
         raise ValueError("max_pairs must be positive.")
+    if neighbors < 0:
+        raise ValueError("neighbors must not be negative.")
 
     dimension_counts = Counter(len(claim.embedding) for claim in claims if claim.embedding)
     if not dimension_counts:
@@ -61,15 +69,24 @@ def retrieve_candidate_pairs(
         block = vectors[start : start + _BLOCK_SIZE] @ vectors.T
         row_index = np.arange(start, start + block.shape[0])[:, None]
         col_index = np.arange(len(usable))[None, :]
-        mask = (
-            (col_index > row_index)  # each unordered pair once, no self-pairs
-            & ~(
+        valid = (
+            (col_index != row_index)
+            & ~(  # the same text: same document and overlapping offsets
                 (documents[start : start + block.shape[0], None] == documents[None, :])
                 & (starts[start : start + block.shape[0], None] < ends[None, :])
                 & (starts[None, :] < ends[start : start + block.shape[0], None])
             )
             & (block >= threshold)
         )
+        if neighbors:
+            ranked = np.where(valid, block, -np.inf)
+            k = min(neighbors, ranked.shape[1])
+            top = np.argpartition(-ranked, k - 1, axis=1)[:, :k]
+            mask = np.zeros_like(valid)
+            np.put_along_axis(mask, top, True, axis=1)
+            mask &= valid
+        else:
+            mask = valid & (col_index > row_index)  # each unordered pair once
         block_rows, block_cols = np.nonzero(mask)
         rows.append(block_rows + start)
         cols.append(block_cols)
@@ -79,6 +96,10 @@ def retrieve_candidate_pairs(
     if all_scores.size == 0:
         return []
     all_rows, all_cols = np.concatenate(rows), np.concatenate(cols)
+    # Neighbour lists are directional: store each unordered pair once.
+    low, high = np.minimum(all_rows, all_cols), np.maximum(all_rows, all_cols)
+    _, first = np.unique(low * len(usable) + high, return_index=True)
+    all_rows, all_cols, all_scores = low[first], high[first], all_scores[first]
     if all_scores.size > max_pairs:
         keep = np.argpartition(-all_scores, max_pairs - 1)[:max_pairs]
         all_rows, all_cols, all_scores = all_rows[keep], all_cols[keep], all_scores[keep]

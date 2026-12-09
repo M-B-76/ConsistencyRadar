@@ -90,6 +90,7 @@ def run_case(case: dict, provider: str, root: Path) -> dict:
     from app.services.storage.local import LocalSourceStorage
 
     folder = root / case["id"]
+    folder.mkdir(parents=True, exist_ok=True)
     service = IngestionService(
         f"sqlite:///{(folder / 'eval.db').as_posix()}", storage=LocalSourceStorage(folder / "storage")
     )
