@@ -58,6 +58,8 @@ class Document(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # When the document was last updated (ISO date), from its text or metadata.
+    document_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
     source: Mapped[Source] = relationship(back_populates="documents")
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="document", cascade="all, delete-orphan", order_by="Chunk.sequence"

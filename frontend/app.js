@@ -272,7 +272,7 @@ function renderSource(sourceDocument) {
   const version = sourceDocument.version > 1 ? ` <span class="tag">v${sourceDocument.version}</span>` : "";
   item.innerHTML = `
     <span class="source-name">${escapeHtml(sourceDocument.filename)}${version}</span>
-    <span class="source-meta">${escapeHtml(sourceDocument.source_type)} · ${sourceDocument.content.length} characters
+    <span class="source-meta">${escapeHtml(sourceDocument.source_type)}${sourceDocument.document_date ? ` · updated ${escapeHtml(sourceDocument.document_date)}` : ""} · ${sourceDocument.content.length} characters
       ${sourceDocument.version > 1 ? '<button type="button" class="link-button changes-button">What changed</button>' : ""}
       <button type="button" class="link-button danger delete-source">Delete</button></span>`;
   const button = item.querySelector(".changes-button");

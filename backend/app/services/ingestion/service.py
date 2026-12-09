@@ -283,6 +283,7 @@ class IngestionService:
                 content_hash=content_hash,
                 created_at=source.created_at,
                 page_count=parsed.page_count,
+                document_date=parsed.document_date,
             )
             source.documents.append(document)
             document.chunks = []
@@ -991,6 +992,7 @@ class IngestionService:
             content_hash=document.content_hash,
             created_at=document.created_at,
             page_count=document.page_count,
+            document_date=document.document_date,
             source_id=source.id,
             version=source.version or 1,
             superseded=source.superseded_at is not None,

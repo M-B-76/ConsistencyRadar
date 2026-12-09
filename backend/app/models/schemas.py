@@ -31,6 +31,7 @@ class DocumentResponse(BaseModel):
     content_hash: str
     created_at: datetime
     page_count: int | None = None
+    document_date: str | None = None
     source_id: str | None = None
     version: int = 1
     superseded: bool = False

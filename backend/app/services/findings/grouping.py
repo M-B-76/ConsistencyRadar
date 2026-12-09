@@ -118,7 +118,10 @@ def _summarize(root: str, findings: list[Finding]) -> dict:
         "finding_types": sorted({finding.finding_type for finding in findings}),
         "max_confidence": max(finding.confidence for finding in findings),
         "values": value_groups,
-        "recommendation": recommend_for_group(value_groups, has_rule),
+        "recommendation": recommend_for_group(
+            value_groups, has_rule,
+            {claim.chunk.document.filename: claim.chunk.document.document_date for claim in claims.values()},
+        ),
         "finding_ids": sorted(finding.id for finding in findings),
         "resolution_note": next(
             (finding.resolution_note for finding in findings if finding.resolution_note), None

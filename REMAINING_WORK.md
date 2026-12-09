@@ -64,7 +64,7 @@ is the main open quality problem.
 | 4 | Richer claim structure | Mostly done |
 | 5 | Claim normalization | Mostly done |
 | 6 | Unsupported-claim detection | Built, not yet measured on the LLM host |
-| 7 | Outdated-information detection | Done for versions of a file |
+| 7 | Outdated-information detection | Done (file versions and document dates) |
 | 8 | Compliance rules | Done |
 | 9 | Recommendations | Done (rule-based) |
 | 10 | DOCX / HTML (and spreadsheets) | Done |

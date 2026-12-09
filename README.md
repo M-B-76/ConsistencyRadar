@@ -187,6 +187,14 @@ and the stored original files. Deleting the current version of a file makes
 the previous version current again. Both are refused (409) while an analysis
 is running. The dashboard asks for a second click before deleting.
 
+### Outdated documents
+
+Each document's last-update date is taken from its text ("Last updated: 3 March
+2025", "Effective date: …", front matter `date:`), or else from DOCX or PDF
+metadata. When two dated documents conflict, the recommendation names the
+older one as possibly outdated, and an issue without a majority value points
+to the most recently updated source.
+
 ### Compliance rules
 
 `POST /api/projects/{project_id}/rules` with `{"text": "Passwords must be at

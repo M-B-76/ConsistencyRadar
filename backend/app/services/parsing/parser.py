@@ -6,7 +6,7 @@ offsets back to the source: PDF page boundaries and section headings
 """
 
 from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import PurePath
@@ -18,6 +18,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.services.parsing.config import is_openapi, load_config, render_config, render_openapi
+from app.services.parsing.dating import document_date
 from app.services.parsing.tables import read_csv, read_xlsx, render_tables
 from app.services.parsing.code import PYTHON_EXTENSIONS, render_python, render_script
 from app.services.parsing.manifests import manifest_kind, render_manifest
@@ -75,6 +76,8 @@ class ParsedDocument:
     """A more specific type found in the content (e.g. ``openapi`` for a YAML file)."""
     warnings: list[str] = field(default_factory=list)
     """Problems the reader should know about, e.g. pages without extractable text."""
+    document_date: str | None = None
+    """When the document was last updated (ISO date), from its text or metadata."""
 
     def page_at(self, offset: int) -> int | None:
         """Return the 1-based page containing ``offset``, or None for unpaged sources."""
@@ -113,7 +116,7 @@ def parse_source(filename: str, content: bytes) -> ParsedDocument:
             else ""
         )
         raise ValueError(f"No text could be extracted from '{PurePath(filename).name}'.{hint}")
-    return parsed
+    return replace(parsed, document_date=document_date(source_type, content, parsed.content))
 
 
 class NoCheckableContent(ValueError):
