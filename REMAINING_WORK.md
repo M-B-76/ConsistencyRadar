@@ -120,8 +120,8 @@ does not lose recall:
 
 - Numbers separated from their noun by modifiers ("5 failed login attempts");
   the LLM path catches these, the rules do not.
-- Time ranges, effective dates, and date normalization (XLSX dates appear as
-  serial numbers).
+- Time ranges (dates and deadlines are normalized; XLSX dates still appear
+  as serial numbers).
 - Entity synonyms for the rules ("user data" vs. "customer records"); the LLM
   path handles these.
 
@@ -133,14 +133,14 @@ checkable claims beyond the keyword list if needed.
 
 ### 7. Outdated information
 
-Inferring that one document is outdated relative to a *different*, newer
-document (by dates or version numbers inside the documents).
+Done: file versions, and document dates (stated "Last updated" lines or
+DOCX/PDF metadata) name the older of two conflicting documents. Version
+numbers inside documents are not yet used for this.
 
 ### 11–12. Code
 
-Git history (which commit changed a value), dependency manifests
-(`requirements.txt`, `package.json` dependency versions vs. documented
-versions), and more frameworks (Django, Spring, Go).
+Git history (which commit changed a value) and more frameworks (Django,
+Spring, Go). Dependency manifests are done.
 
 ### 14. PostgreSQL
 
