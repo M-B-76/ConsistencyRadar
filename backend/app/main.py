@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -14,6 +14,7 @@ from app.api.routes import ingestion_service, router
 from app.services.ingestion.service import run_execution
 from app.api.accounts import current_user, router as accounts_router
 from app.core.auth import auth_mode
+from app.core.metrics import render as render_metrics
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.auth import (
     SESSION_COOKIE,
@@ -136,6 +137,19 @@ def health_check() -> JSONResponse:
     return JSONResponse(
         {"status": "ok" if database_ok else "degraded", "database": "ok" if database_ok else "unavailable"},
         status_code=200 if database_ok else 503,
+    )
+
+
+@app.get("/metrics", tags=["system"], response_class=PlainTextResponse)
+def metrics(request: Request) -> PlainTextResponse:
+    """Prometheus metrics: requests, projects, documents, findings, runs (no content)."""
+    if auth_mode() == "users":
+        user = current_user(request)
+        if not user.is_admin:
+            return PlainTextResponse("Administrators only.\n", status_code=403)
+    return PlainTextResponse(
+        render_metrics(ingestion_service.metric_counts()),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
     )
 
 

@@ -80,7 +80,7 @@ is the main open quality problem.
 | 20 | Ollama host security | Partly done |
 | 21 | Deployment | Done (Docker build not yet run) |
 | 22 | CI/CD | Done |
-| 23 | Monitoring | Mostly done |
+| 23 | Monitoring | Done (logs, health checks, Prometheus metrics; alert rules not included) |
 | 24 | Continuous monitoring | Partly done (`sync --watch`) |
 | 25 | CI / pull-request integration | Done (CLI) |
 | 26 | Notifications | Done (webhook) |
@@ -170,8 +170,8 @@ Run `docker compose up --build` once and add the image build to CI.
 
 ### 23. Monitoring
 
-Request and analysis metrics (e.g. Prometheus) and alerts on repeated
-failures; structured logs and health checks exist.
+Structured logs, health checks, and `/metrics` exist. Alert rules (e.g. on
+`radar_analysis_runs{status="failed"}`) belong to the monitoring system.
 
 ### 24. Continuous monitoring
 

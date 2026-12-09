@@ -17,7 +17,7 @@ import os
 
 SESSION_COOKIE = "radar_session"
 _OPEN_PATHS = {"/api/session"}
-_PROTECTED_EXACT = {"/health/ollama"}
+_PROTECTED_EXACT = {"/health/ollama", "/metrics"}
 
 
 def configured_token() -> str | None:

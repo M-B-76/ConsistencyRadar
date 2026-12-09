@@ -190,6 +190,26 @@ class IngestionService:
                 "use the local Ollama provider."
             )
 
+    def metric_counts(self) -> dict[str, dict[tuple, int]]:
+        """Counts for /metrics, grouped by label values."""
+        with self._session_factory() as session:
+            def grouped(*columns):
+                return {tuple(row[:-1]): row[-1] for row in session.execute(
+                    select(*columns, func.count()).group_by(*columns)
+                ).all()}
+
+            return {
+                "radar_projects": {(): session.scalar(select(func.count()).select_from(Project))},
+                "radar_documents": {(): session.scalar(
+                    select(func.count()).select_from(Document).join(Document.source).where(
+                        Source.superseded_at.is_(None), Source.source_type != RULES_SOURCE_TYPE
+                    )
+                )},
+                "radar_findings": grouped(Finding.status, Finding.severity),
+                "radar_analysis_runs": grouped(AnalysisRun.status, AnalysisRun.provider),
+                "radar_unsupported_claims": grouped(EvidenceCheck.verdict),
+            }
+
     def sessions(self):
         """A new database session (for the accounts layer)."""
         return self._session_factory()

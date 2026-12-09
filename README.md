@@ -281,6 +281,14 @@ queued again, at most twice. `POST /api/projects/{id}/analysis-runs/{run_id}/can
 cancels a queued run or stops a running one at its next progress update
 (completed LLM comparisons are kept, so starting again is cheap).
 
+### Metrics
+
+`GET /metrics` serves Prometheus metrics: request counts and durations, and
+projects, documents, findings (by status and severity), analysis runs (by
+status and provider), and evidence-check verdicts. Labels never contain
+document content or project names. It needs the token in token mode and an
+administrator in users mode.
+
 ### Checking the Ollama host
 
 `GET /health/ollama` reports whether `OLLAMA_BASE_URL` is reachable and whether

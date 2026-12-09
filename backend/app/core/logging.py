@@ -12,6 +12,8 @@ import logging
 import os
 import time
 
+from app.core.metrics import record_request
+
 LOGGER_NAME = "consistency_radar"
 _STANDARD_ATTRIBUTES = set(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {"message", "asctime"}
 
@@ -82,6 +84,7 @@ class RequestLogMiddleware:
             await self.app(scope, receive, capture)
         finally:
             path = scope["path"]
+            record_request(scope["method"], status["code"], time.perf_counter() - started)
             if not path.startswith("/app/") and path != "/health":  # static files and probes are noise
                 self.logger.info(
                     "request",
