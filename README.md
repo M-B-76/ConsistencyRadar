@@ -117,6 +117,7 @@ results.
 | `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model loaded. |
 | `OLLAMA_CHAT_TIMEOUT` | `300` | Seconds per chat request (a timed-out request is retried once). |
 | `OLLAMA_EMBEDDING_TIMEOUT` | `180` | Seconds per embedding request. |
+| `OLLAMA_API_KEY` | unset | Bearer key for an authenticating proxy in front of Ollama. |
 | `OLLAMA_EMBEDDING_BATCH_SIZE` | `32` | Texts per embedding request. |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT` | unset | Azure OpenAI provider (external: needs per-project permission). |
 | `AZURE_OPENAI_TIMEOUT` | `60` | Seconds per Azure request. |

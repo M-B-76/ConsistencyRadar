@@ -77,7 +77,7 @@ is the main open quality problem.
 | 17 | Analysis history | Done |
 | 18 | Authentication and authorization | Done (accounts and project roles; no SSO) |
 | 19 | Sensitive-document protection | Mostly done |
-| 20 | Ollama host security | Partly done |
+| 20 | Ollama host security | Done (firewall guide, proxy key `OLLAMA_API_KEY`) |
 | 21 | Deployment | Done (Docker build not yet run) |
 | 22 | CI/CD | Done |
 | 23 | Monitoring | Done (logs, health checks, Prometheus metrics; alert rules not included) |
@@ -161,8 +161,8 @@ Done with a database-backed queue (`RUN_EXECUTION=worker`). A message broker
 
 - Single sign-on (OIDC/SAML) and password reset; accounts and project roles exist.
 - Encryption at rest for stored originals; configurable retention periods.
-- Authentication in front of the Ollama host (proxy) and documented firewall
-  setup (the firewall rule used during development allows one IP only).
+- Ollama host: firewall setup and an authenticating proxy (`OLLAMA_API_KEY`)
+  are documented in docs/operations.md.
 
 ### 21. Deployment
 

@@ -56,3 +56,13 @@ def _response_detail(response: httpx.Response) -> str:
     except (ValueError, AttributeError):
         return ""
     return f" Server said: {str(message)[:200]}" if message else ""
+
+
+def ollama_headers() -> dict[str, str]:
+    """Authorization for an Ollama host behind an authenticating reverse proxy.
+
+    Ollama itself has no authentication. Set ``OLLAMA_API_KEY`` when a proxy
+    (nginx, Caddy) in front of it requires ``Authorization: Bearer <key>``.
+    """
+    key = os.getenv("OLLAMA_API_KEY", "").strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}

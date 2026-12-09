@@ -6,7 +6,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from app.core.http_errors import describe_http_error, timeout_from_environment
+from app.core.http_errors import describe_http_error, ollama_headers, timeout_from_environment
 
 
 class LLMProvider(Protocol):
@@ -96,7 +96,7 @@ class OllamaChatProvider:
             raise ValueError("OLLAMA_NUM_CTX must be at least 512.")
         self.keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
         self._client = client or httpx.Client(
-            timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 300.0)
+            timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 300.0), headers=ollama_headers()
         )
 
     def complete(self, messages: list[dict[str, str]]) -> str:

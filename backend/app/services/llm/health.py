@@ -4,7 +4,7 @@ import os
 
 import httpx
 
-from app.core.http_errors import describe_http_error
+from app.core.http_errors import describe_http_error, ollama_headers
 
 
 def check_ollama(client: httpx.Client | None = None) -> dict:
@@ -21,7 +21,7 @@ def check_ollama(client: httpx.Client | None = None) -> dict:
         "embedding_provider": os.getenv("EMBEDDING_PROVIDER", "hash").lower(),
         "error": None,
     }
-    client = client or httpx.Client(timeout=5.0)
+    client = client or httpx.Client(timeout=5.0, headers=ollama_headers())
     try:
         response = client.get(f"{base_url}/api/tags")
         response.raise_for_status()

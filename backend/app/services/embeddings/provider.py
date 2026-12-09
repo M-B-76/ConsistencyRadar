@@ -8,7 +8,7 @@ from hashlib import sha256
 
 import httpx
 
-from app.core.http_errors import describe_http_error, timeout_from_environment
+from app.core.http_errors import describe_http_error, ollama_headers, timeout_from_environment
 
 
 class EmbeddingProvider:
@@ -48,7 +48,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         if self.batch_size < 1:
             raise ValueError("OLLAMA_EMBEDDING_BATCH_SIZE must be positive.")
         self._client = client or httpx.Client(
-            timeout=timeout_from_environment("OLLAMA_EMBEDDING_TIMEOUT", 180.0)
+            timeout=timeout_from_environment("OLLAMA_EMBEDDING_TIMEOUT", 180.0), headers=ollama_headers()
         )
         # Ollama < 0.3 has no batch endpoint; fall back to one request per text.
         self._batch_supported = True

@@ -53,6 +53,24 @@ Ollama has no authentication: the firewall rule is its only protection. Keep
 the network profile "Private". Check from the API machine with
 `GET /health/ollama`.
 
+For more than a firewall rule, put an authenticating reverse proxy in front of
+Ollama and set `OLLAMA_API_KEY` on the API machine; it is sent as
+`Authorization: Bearer <key>` with every chat, embedding, and health request.
+A minimal nginx example (Ollama listening on `127.0.0.1:11434` only):
+
+```nginx
+server {
+    listen 11435;
+    location / {
+        if ($http_authorization != "Bearer change-this-long-random-key") { return 401; }
+        proxy_pass http://127.0.0.1:11434;
+        proxy_read_timeout 600s;
+    }
+}
+```
+
+Then use `OLLAMA_BASE_URL=http://<host>:11435`.
+
 Performance notes measured on a GPU that holds only part of the 7B model:
 
 - `OLLAMA_NUM_CTX=2048` (default) took generation from 0.3 to about 10
