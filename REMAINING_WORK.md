@@ -10,8 +10,9 @@ The MVP "Definition of Done" (spec §22) is met and measured, most of Phase 2
 is built, and parts of Phase 3 exist. What works today:
 
 - **Ingestion:** TXT, Markdown, PDF, DOCX, HTML, CSV/TSV/XLSX, JSON, YAML,
-  TOML, `.env`, INI/CFG, OpenAPI/Swagger, and Python/JavaScript/TypeScript
-  source code, with page and section provenance. Re-uploads become versions
+  TOML, `.env`, INI/CFG, OpenAPI/Swagger, dependency manifests, and
+  Python/JavaScript/TypeScript source code, with page and section provenance
+  and document dates. Re-uploads become versions
   with a claim-level "what changed"; files without text (scanned PDFs) are
   rejected with an explanation; secrets in configuration are redacted.
 - **Claims:** rule-based extraction with normalized values (units, bounds,
@@ -32,9 +33,11 @@ is built, and parts of Phase 3 exist. What works today:
   LLM baselines recorded (see below), a scale test, precision tracked from
   reviewer decisions, CI with benchmark quality gates.
 - **Operations and security:** dashboard served by the API, Docker and
-  Compose, Alembic migrations, optional shared-token authentication, project
-  and source deletion, per-project permission for external LLM providers,
-  structured logs without document content, database and Ollama health checks.
+  Compose, Alembic migrations, user accounts with project roles (or a shared
+  token), worker processes with cancellation, project and source deletion,
+  per-project permission for external LLM providers, structured logs and
+  Prometheus metrics without document content, health checks, webhook
+  notifications, and an authenticating-proxy option for the Ollama host.
 
 ### Measured quality
 
@@ -42,17 +45,15 @@ is built, and parts of Phase 3 exist. What works today:
 |---|---|---|---|
 | Rules only, main set (36) | 83% | 73% | 0% |
 | Rules only, held-out (16) | 88% | 78% | 0% |
-| Rules + qwen2.5:7b, main set | 94% | 100% | 14% (2 of 14 traps) |
+| Rules + qwen2.5:7b, main set | 97% | 100% | 7% (1 of 14 traps) |
 | Rules + qwen2.5:7b, held-out | 100% | 100% | 0% |
 
 Latency with the LLM: about 12 s per case on the LAN host (GPU/CPU split).
 
-On two real long-form documents the LLM path finds the real contradictions
-(4 office days vs. 3 remote days; EU-only storage vs. replicas in Singapore and
-Virginia) at 0.95 confidence, but also flags many consistent sentence pairs at
-MEDIUM severity and made one factual error ("Amsterdam is outside the EU").
-Grouping reduces this to one issue per document, but precision on long prose
-is the main open quality problem.
+Long documents (5 cases, 2 of them real documents, 20 labelled conflicts):
+18 of 20 conflicts found at 50% pair-level precision, 48 findings in total;
+unsupported claims 3 of 4 found. Precision on long prose remains the main
+open quality problem (see docs/evaluation.md).
 
 ## Status by item
 
@@ -60,10 +61,10 @@ is the main open quality problem.
 |---|---|---|
 | 1 | Large-file observability | Done |
 | 2 | Large-document performance | Mostly done |
-| 3 | Evaluation | Mostly done |
+| 3 | Evaluation | Done (short, held-out, and long-document sets) |
 | 4 | Richer claim structure | Mostly done |
 | 5 | Claim normalization | Mostly done |
-| 6 | Unsupported-claim detection | Built, not yet measured on the LLM host |
+| 6 | Unsupported-claim detection | Done (3 of 4 found on long documents) |
 | 7 | Outdated-information detection | Done (file versions and document dates) |
 | 8 | Compliance rules | Done |
 | 9 | Recommendations | Done (rule-based) |
@@ -91,19 +92,16 @@ is the main open quality problem.
 
 ### LLM precision on long prose (highest priority)
 
-Needs the LLM host to measure. Ideas, each to be kept only if the benchmark
-does not lose recall:
+Measured: 50% pair-level precision at 90% recall on long documents. Done so
+far: the rules veto, a prompt that must name the conflict, skipping summary
+sentences and different-environment pairs, and dropping verdicts the model's
+own explanation denies. Remaining false alarms are complementary conditions,
+different metrics about one system, and restated sentences. Options:
 
-- Tell the comparison prompt that statements scoped to different
-  environments, products, tiers, or regions are unrelated (one of the two
-  remaining benchmark false positives).
-- Require the model to name the two conflicting values; drop answers that
-  cannot.
-- Skip document-summary sentences ("This means that the handbook
-  simultaneously establishes…") that restate other sentences.
-- A minimum confidence for `potential_inconsistency` (risky: OAuth vs. JWT
-  was found at 0.70).
-- Turn the two real documents into labelled pair-level evaluation cases.
+- A second "verify" pass on findings before they are shown (doubles the cost
+  of flagged pairs only).
+- A larger model on a host that holds it entirely on the GPU.
+- Group restated sentences of one document before comparison.
 
 ### 2. Large-document performance
 
@@ -112,9 +110,9 @@ does not lose recall:
 
 ### 3. Evaluation
 
-- Claim extraction accuracy against labelled expected claims.
-- Candidate retrieval precision and recall; evidence-link accuracy.
-- Real-document cases (see above).
+Done: short and held-out sets with CI gates, long-document pair-level
+evaluation with real documents. Possible additions: claim extraction accuracy
+against labelled claims, and candidate retrieval recall.
 
 ### 4–5. Claims and normalization
 
@@ -126,9 +124,8 @@ does not lose recall:
 
 ### 6. Unsupported claims
 
-Built (evidence check phase in LLM runs) and tested with a scripted model;
-measure it on real documents with the LLM host, and extend the selection of
-checkable claims beyond the keyword list if needed.
+Measured on long documents: 3 of 4 labelled unsupported claims found, 3 false
+flags. The selection of checkable claims is a keyword list.
 
 ### 7. Outdated information
 
@@ -184,7 +181,8 @@ Webhook notifications exist (Slack-compatible). Email delivery is not built.
 
 ## Recommended next milestone
 
-1. With the LLM host: measure and reduce false positives on long prose, and
-   turn the two real documents into labelled evaluation cases.
-2. Measure unsupported-claim detection on real documents (item 6).
-3. Push, and check the new PostgreSQL and Docker CI jobs.
+1. Push, and check the PostgreSQL and Docker CI jobs (they have not run yet).
+2. Try a verify pass on LLM findings with the long-document evaluation
+   (`python evaluation/scripts/run_long_eval.py`, about 40 minutes).
+3. Optional depth: Git history for code, single sign-on, encryption at rest,
+   a vector store for very large projects.
