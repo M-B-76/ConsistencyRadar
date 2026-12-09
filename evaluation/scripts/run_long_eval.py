@@ -68,9 +68,14 @@ def score_case(case: dict, findings: list, checks: list) -> dict:
         "conflicts": len(case["conflicts"]),
         "conflicts_found": len(found_conflicts),
         "missed": [case["conflicts"][i] for i in range(len(case["conflicts"])) if i not in found_conflicts],
+        "hit_pairs": [
+            {"a": f.claim_a.text[:160], "b": f.claim_b.text[:160], "detector": f.detector,
+             "why": f.explanation[:300]}
+            for f in hits
+        ],
         "false_alarm_pairs": [
             {"a": f.claim_a.text[:160], "b": f.claim_b.text[:160], "severity": f.severity,
-             "confidence": f.confidence, "detector": f.detector, "why": f.explanation[:200]}
+             "confidence": f.confidence, "detector": f.detector, "why": f.explanation[:300]}
             for f in false_alarms
         ],
         "unsupported_labels": len(case["unsupported"]),

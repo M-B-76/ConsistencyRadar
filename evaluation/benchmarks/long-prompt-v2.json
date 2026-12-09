@@ -1,0 +1,188 @@
+{
+  "summary": {
+    "precision": 0.5,
+    "recall": 1.0,
+    "hits": 9,
+    "acceptable": 3,
+    "false_alarms": 9,
+    "conflicts_found": "9/9",
+    "issues": 11,
+    "unsupported_recall": "3/4",
+    "unsupported_false_alarms": 3,
+    "compared_pairs": 197,
+    "seconds": 1766.3
+  },
+  "cases": [
+    {
+      "id": "security-policy-vs-engineering-wiki",
+      "findings": 6,
+      "hits": 3,
+      "acceptable": 0,
+      "false_alarms": 3,
+      "conflicts": 3,
+      "conflicts_found": 3,
+      "missed": [],
+      "false_alarm_pairs": [
+        {
+          "a": "The platform handles 20,000 requests per second at peak.",
+          "b": "The staging API rate limit is 1000 requests per minute per client so that load tests can run.",
+          "severity": "HIGH",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The claims refer to different environments (production vs staging) and the rates are not directly comparable. Conflict: 20,000 requests per second vs 1000 requests per minute."
+        },
+        {
+          "a": "Database backups are kept for 35 days and then deleted automatically.",
+          "b": "Production database backups are retained for 35 days.",
+          "severity": "MEDIUM",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "Claim A does not specify the environment, while Claim B refers to production backups, which could imply a different retention period. Conflict: Database backups vs Production database backups."
+        },
+        {
+          "a": "The platform handles 20,000 requests per second at peak.",
+          "b": "The production API rate limit is 100 requests per minute per client.",
+          "severity": "HIGH",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The claims are inconsistent as 20,000 requests per second is significantly higher than 100 requests per minute. Conflict: 20,000 requests per second vs 100 requests per minute."
+        }
+      ],
+      "unsupported_labels": 1,
+      "unsupported_found": 1,
+      "unsupported_false_alarms": [],
+      "evidence_checks": [
+        {
+          "claim": "The platform handles 20,000 requests per second at peak.",
+          "verdict": "unsupported",
+          "confidence": 0.8
+        }
+      ],
+      "seconds": 644.6,
+      "claims": 13,
+      "candidate_pairs": 76,
+      "compared_pairs": 76,
+      "issues": 5
+    },
+    {
+      "id": "datasheet-vs-load-test",
+      "findings": 8,
+      "hits": 3,
+      "acceptable": 2,
+      "false_alarms": 3,
+      "conflicts": 3,
+      "conflicts_found": 3,
+      "missed": [],
+      "false_alarm_pairs": [
+        {
+          "a": "Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped.",
+          "b": "During the three-month observation window, measured availability was 99.95%.",
+          "severity": "MEDIUM",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The test stopping due to high error rates suggests poor availability, which contradicts the reported high availability. Conflict: The test was stopped due to high error rates vs. high availability rep"
+        },
+        {
+          "a": "Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped.",
+          "b": "The service is available 99.99% of the time, measured monthly.",
+          "severity": "HIGH",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "High availability does not necessarily mean no errors, especially under stress. Conflict: The service is available 99.99% of the time, measured monthly vs error rates exceeded 5% with 8,000 concurrent"
+        },
+        {
+          "a": "Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped.",
+          "b": "Response times stayed below 200 ms up to 8,000 concurrent users.",
+          "severity": "MEDIUM",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The claims are about different performance metrics and do not directly contradict each other, but they describe the system's behavior at the same user threshold, which may be contextually related. Con"
+        }
+      ],
+      "unsupported_labels": 3,
+      "unsupported_found": 2,
+      "unsupported_false_alarms": [
+        "During the three-month observation window, measured availability was 99.95%.",
+        "Response times stayed below 200 ms up to 8,000 concurrent users.",
+        "Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped."
+      ],
+      "evidence_checks": [
+        {
+          "claim": "Acme Sync supports 50,000 concurrent users on a single cluster.",
+          "verdict": "contradicted",
+          "confidence": 0.9
+        },
+        {
+          "claim": "During the three-month observation window, measured availability was 99.95%.",
+          "verdict": "contradicted",
+          "confidence": 0.9
+        },
+        {
+          "claim": "Response times stayed below 200 ms up to 8,000 concurrent users.",
+          "verdict": "unsupported",
+          "confidence": 0.8
+        },
+        {
+          "claim": "Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped.",
+          "verdict": "unsupported",
+          "confidence": 0.8
+        },
+        {
+          "claim": "Acme Sync is ISO 27001 certified.",
+          "verdict": "unsupported",
+          "confidence": 0.8
+        }
+      ],
+      "seconds": 538.3,
+      "claims": 11,
+      "candidate_pairs": 55,
+      "compared_pairs": 55,
+      "issues": 2
+    },
+    {
+      "id": "travel-policy-vs-expense-faq",
+      "findings": 7,
+      "hits": 3,
+      "acceptable": 1,
+      "false_alarms": 3,
+      "conflicts": 3,
+      "conflicts_found": 3,
+      "missed": [],
+      "false_alarm_pairs": [
+        {
+          "a": "Economy, unless the flight takes six hours or longer, in which case business class is allowed.",
+          "b": "Economy class is required for flights shorter than six hours.",
+          "severity": "HIGH",
+          "confidence": 0.95,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The conditions for allowing business class in claim_a directly contradict the requirement for economy class in claim_b. Conflict: Economy, unless the flight takes six hours or longer vs Economy class "
+        },
+        {
+          "a": "Your line manager approves all trips.",
+          "b": "Yes, but flights must still be booked through the travel portal so they appear in reports.",
+          "severity": "MEDIUM",
+          "confidence": 0.8,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The first claim suggests complete approval authority, while the second indicates a restriction on booking methods. Conflict: Your line manager approves all trips vs flights must still be booked throug"
+        },
+        {
+          "a": "Economy, unless the flight takes six hours or longer, in which case business class is allowed.",
+          "b": "Business class may be booked for flights of six hours or longer.",
+          "severity": "HIGH",
+          "confidence": 0.95,
+          "detector": "llm:ollama:qwen2.5:7b",
+          "why": "The claims directly contradict each other regarding the class of service allowed for flights of six hours or longer. Conflict: Economy class is allowed vs Business class is allowed."
+        }
+      ],
+      "unsupported_labels": 0,
+      "unsupported_found": 0,
+      "unsupported_false_alarms": [],
+      "evidence_checks": [],
+      "seconds": 583.4,
+      "claims": 12,
+      "candidate_pairs": 66,
+      "compared_pairs": 66,
+      "issues": 4
+    }
+  ]
+}

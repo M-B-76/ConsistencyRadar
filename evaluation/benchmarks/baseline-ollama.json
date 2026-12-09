@@ -1,18 +1,18 @@
 {
   "provider": "ollama",
   "dataset": "contradictions.json",
-  "generated_at": "2026-12-07T21:00:05.566770+00:00",
+  "generated_at": "2026-12-09T22:41:48.192116+00:00",
   "overall": {
     "cases": 36,
     "tp": 22,
-    "fp": 2,
-    "tn": 12,
+    "fp": 1,
+    "tn": 13,
     "fn": 0,
-    "accuracy": 0.9444,
-    "precision": 0.9167,
+    "accuracy": 0.9722,
+    "precision": 0.9565,
     "recall": 1.0,
-    "f1": 0.9565,
-    "false_positive_rate": 0.1429
+    "f1": 0.9778,
+    "false_positive_rate": 0.0714
   },
   "by_category": {
     "compliance": {
@@ -54,14 +54,14 @@
     "false_positive_trap": {
       "cases": 14,
       "tp": 0,
-      "fp": 2,
-      "tn": 12,
+      "fp": 1,
+      "tn": 13,
       "fn": 0,
-      "accuracy": 0.8571,
+      "accuracy": 0.9286,
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "false_positive_rate": 0.1429
+      "false_positive_rate": 0.0714
     },
     "paraphrase": {
       "cases": 3,
@@ -114,8 +114,8 @@
   },
   "claim_extraction_coverage": 1.0,
   "latency_ms": {
-    "mean": 11987.72,
-    "max": 17008.27
+    "mean": 12653.19,
+    "max": 22395.33
   },
   "errors": 0,
   "cases": [
@@ -127,7 +127,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 8883.26,
+      "latency_ms": 9050.74,
       "error": null
     },
     {
@@ -138,7 +138,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9940.68,
+      "latency_ms": 10207.93,
       "error": null
     },
     {
@@ -149,7 +149,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9729.76,
+      "latency_ms": 9121.97,
       "error": null
     },
     {
@@ -160,7 +160,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 10122.57,
+      "latency_ms": 10180.74,
       "error": null
     },
     {
@@ -171,7 +171,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 10624.53,
+      "latency_ms": 10670.75,
       "error": null
     },
     {
@@ -182,7 +182,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 16199.46,
+      "latency_ms": 18210.18,
       "error": null
     },
     {
@@ -193,7 +193,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 15095.3,
+      "latency_ms": 18444.49,
       "error": null
     },
     {
@@ -204,7 +204,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9798.72,
+      "latency_ms": 9622.42,
       "error": null
     },
     {
@@ -215,7 +215,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9136.0,
+      "latency_ms": 9050.28,
       "error": null
     },
     {
@@ -226,7 +226,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9034.73,
+      "latency_ms": 9098.43,
       "error": null
     },
     {
@@ -237,7 +237,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9962.89,
+      "latency_ms": 9610.33,
       "error": null
     },
     {
@@ -248,7 +248,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9917.96,
+      "latency_ms": 9785.61,
       "error": null
     },
     {
@@ -259,7 +259,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9735.38,
+      "latency_ms": 9701.29,
       "error": null
     },
     {
@@ -270,7 +270,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 16011.18,
+      "latency_ms": 21351.25,
       "error": null
     },
     {
@@ -281,7 +281,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 16792.25,
+      "latency_ms": 19549.17,
       "error": null
     },
     {
@@ -292,7 +292,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 10176.73,
+      "latency_ms": 9772.25,
       "error": null
     },
     {
@@ -303,7 +303,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 15195.28,
+      "latency_ms": 16047.55,
       "error": null
     },
     {
@@ -314,7 +314,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 15686.08,
+      "latency_ms": 19847.8,
       "error": null
     },
     {
@@ -325,7 +325,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 10272.54,
+      "latency_ms": 10608.37,
       "error": null
     },
     {
@@ -336,7 +336,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 8969.54,
+      "latency_ms": 8920.17,
       "error": null
     },
     {
@@ -347,7 +347,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9852.97,
+      "latency_ms": 9590.09,
       "error": null
     },
     {
@@ -358,7 +358,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 11187.16,
+      "latency_ms": 11061.47,
       "error": null
     },
     {
@@ -369,7 +369,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 13536.81,
+      "latency_ms": 15347.39,
       "error": null
     },
     {
@@ -380,7 +380,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9352.1,
+      "latency_ms": 9422.69,
       "error": null
     },
     {
@@ -391,7 +391,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9033.48,
+      "latency_ms": 9089.88,
       "error": null
     },
     {
@@ -402,7 +402,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 14352.78,
+      "latency_ms": 15847.02,
       "error": null
     },
     {
@@ -413,7 +413,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 14647.08,
+      "latency_ms": 15352.31,
       "error": null
     },
     {
@@ -424,7 +424,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 8762.93,
+      "latency_ms": 8808.6,
       "error": null
     },
     {
@@ -435,7 +435,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 10126.89,
+      "latency_ms": 10224.2,
       "error": null
     },
     {
@@ -446,18 +446,18 @@
       "correct": false,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 16907.21,
+      "latency_ms": 22395.33,
       "error": null
     },
     {
       "id": "different-environments",
       "category": "false_positive_trap",
       "expected": false,
-      "detected": true,
-      "correct": false,
+      "detected": false,
+      "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 17008.27,
+      "latency_ms": 10756.8,
       "error": null
     },
     {
@@ -468,7 +468,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9650.69,
+      "latency_ms": 9558.81,
       "error": null
     },
     {
@@ -479,7 +479,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 16744.1,
+      "latency_ms": 16478.9,
       "error": null
     },
     {
@@ -490,7 +490,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 14681.03,
+      "latency_ms": 16294.2,
       "error": null
     },
     {
@@ -501,7 +501,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 14952.73,
+      "latency_ms": 16761.16,
       "error": null
     },
     {
@@ -512,7 +512,7 @@
       "correct": true,
       "documents_with_claims": 2,
       "document_count": 2,
-      "latency_ms": 9476.88,
+      "latency_ms": 9674.42,
       "error": null
     }
   ]

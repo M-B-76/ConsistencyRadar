@@ -106,10 +106,11 @@ Webhook notifications (Slack-compatible) can announce new important findings.
 | | Accuracy | Recall | False positives |
 |---|---|---|---|
 | Rules only, 36-case benchmark | 83% | 73% | 0% |
-| Rules + qwen2.5:7b, 36-case benchmark | 94% | 100% | 14% |
+| Rules + qwen2.5:7b, 36-case benchmark | 97% | 100% | 7% |
 | Rules + qwen2.5:7b, 16-case held-out set | 100% | 100% | 0% |
 
-Long, real documents are evaluated separately at the sentence-pair level. See
+On long, real documents the LLM finds 18 of 20 labelled conflicts at 50%
+pair-level precision (about one false alarm per real conflict found). See
 [docs/evaluation.md](docs/evaluation.md) for datasets, methods, and current
 results.
 
