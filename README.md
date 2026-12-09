@@ -89,6 +89,16 @@ consistency-radar worker
 consistency-radar create-user admin --admin
 ```
 
+As a [pre-commit](https://pre-commit.com) hook in another repository:
+
+```yaml
+- repo: https://github.com/<owner>/ConsistencyRadar
+  rev: main
+  hooks:
+    - id: consistency-radar
+      args: [docs/, README.md, --rules, compliance-rules.txt, --fail-on, HIGH]
+```
+
 Webhook notifications (Slack-compatible) can announce new important findings.
 
 ## Quality

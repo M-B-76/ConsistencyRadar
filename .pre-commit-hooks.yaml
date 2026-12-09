@@ -1,0 +1,15 @@
+# Use from another repository's .pre-commit-config.yaml:
+#
+#   - repo: https://github.com/<owner>/ConsistencyRadar
+#     rev: main
+#     hooks:
+#       - id: consistency-radar
+#         args: [docs/, README.md, --rules, compliance-rules.txt, --fail-on, HIGH]
+- id: consistency-radar
+  name: Consistency Radar
+  description: Fail the commit when documents contradict each other or break a compliance rule.
+  entry: consistency-radar check
+  language: python
+  pass_filenames: false
+  always_run: true
+  args: [., --fail-on, HIGH]

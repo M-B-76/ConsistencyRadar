@@ -81,7 +81,7 @@ is the main open quality problem.
 | 21 | Deployment | Done (Docker build not yet run) |
 | 22 | CI/CD | Done |
 | 23 | Monitoring | Done (logs, health checks, Prometheus metrics; alert rules not included) |
-| 24 | Continuous monitoring | Partly done (`sync --watch`) |
+| 24 | Continuous monitoring | Mostly done (`sync --watch`, CI check, pre-commit hook) |
 | 25 | CI / pull-request integration | Done (CLI) |
 | 26 | Notifications | Done (webhook) |
 | 27 | Reports and exports | Done |
@@ -175,8 +175,9 @@ Structured logs, health checks, and `/metrics` exist. Alert rules (e.g. on
 
 ### 24. Continuous monitoring
 
-`sync --watch` polls a folder. Missing: Git hooks or webhooks, and
-re-analysing only the claims affected by a change.
+`sync --watch` polls a folder; `check` runs in CI and as a pre-commit hook.
+Missing: repository webhooks, and re-analysing only the claims affected by a
+change.
 
 ### 26. Notifications
 
