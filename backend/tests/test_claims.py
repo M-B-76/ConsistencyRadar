@@ -84,3 +84,15 @@ def test_key_terms_are_stemmed_and_normalized() -> None:
 
 def test_bare_numbers_without_claim_language_are_ignored() -> None:
     assert extract_claims("Chapter 3 introduces the team.") == []
+
+
+def test_summary_sentences_are_not_claims() -> None:
+    text = (
+        "Employees must work from the office at least four days per week. "
+        "This means that the handbook requires at least four days per week in the office. "
+        "In summary, staff must be present at least four days per week."
+    )
+
+    assert [claim.text for claim in extract_claims(text)] == [
+        "Employees must work from the office at least four days per week."
+    ]

@@ -165,10 +165,27 @@ def split_sentences(text: str) -> list[tuple[int, int, str]]:
     return sentences
 
 
+_SUMMARY_OPENING = re.compile(
+    r"^(?:this means(?: that)?|in summary|in short|to summari[sz]e|to sum up|overall,|"
+    r"in conclusion|consequently, while|taken together|all in all)\b",
+    re.IGNORECASE,
+)
+
+
+def is_summary(sentence: str) -> bool:
+    """Sentences that restate others ("This means that...", "In summary, ...") are not claims.
+
+    They would conflict with whatever they summarise and add noise for reviewers.
+    """
+    return bool(_SUMMARY_OPENING.match(sentence.strip()))
+
+
 def extract_claims(text: str, config: bool = False) -> list[ClaimCandidate]:
     """Extract claims; ``config`` marks text of ``key = value`` lines from a config file."""
     claims: list[ClaimCandidate] = []
     for start, _end, sentence in split_sentences(text):
+        if not config and is_summary(sentence):
+            continue
         candidate = parse_sentence(sentence, config=config)
         if candidate is None:
             continue

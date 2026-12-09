@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 
-from app.services.claims.extractor import split_sentences
+from app.services.claims.extractor import is_summary, split_sentences
 from app.services.llm.provider import LLMProvider
 
 CATEGORIES = {"requirement", "policy", "technical_fact", "configuration"}
@@ -44,7 +44,7 @@ class ExtractedStatement:
 
 def extract_statements(chunk_text: str, provider: LLMProvider) -> tuple[list[ExtractedStatement], int]:
     """Return (selected sentences as statements, number of invalid selections)."""
-    sentences = split_sentences(chunk_text)
+    sentences = [s for s in split_sentences(chunk_text) if not is_summary(s[2])]
     if not sentences:
         return [], 0
     numbered = "\n".join(f"[{index}] {text}" for index, (_s, _e, text) in enumerate(sentences, start=1))
