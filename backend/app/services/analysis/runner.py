@@ -35,7 +35,7 @@ from app.models.entities import (
 )
 from app.services.analysis.evidence_check import check_claim, is_checkable, nearest_excerpts
 from app.services.analysis.candidates import retrieve_candidate_pairs
-from app.services.analysis.comparator import compare_claims, rules_can_decide
+from app.services.analysis.comparator import compare_claims, different_scopes, rules_can_decide
 from app.services.analysis.semantic import compare_with_llm
 from app.services.claims.llm_extractor import extract_statements, statement_fields
 from app.services.findings.recommendations import recommend_for_pair
@@ -199,6 +199,8 @@ def run_analysis(
             if frozenset((pair.first.id, pair.second.id)) not in already_flagged
             # Pairs the rules can evaluate were decided above, conflict or not.
             and not rules_can_decide(pair.first, pair.second)
+            # Different environments may legitimately differ.
+            and not different_scopes(pair.first, pair.second)
         }
         ordered_pairs = sorted(pairs, key=lambda pair: (pair[0].id, pair[1].id))
         progress.update(candidate_pair_count=len(ordered_pairs), pair_limit_reached=limit_reached)

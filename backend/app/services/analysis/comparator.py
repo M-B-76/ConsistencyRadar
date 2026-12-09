@@ -233,6 +233,29 @@ comparable_dimensions = _comparable
 sortable_value = _sortable
 
 
+_ENVIRONMENTS = {
+    "production": re.compile(r"\b(?:production|prod)\b", re.IGNORECASE),
+    "staging": re.compile(r"\b(?:staging|pre-?production|preprod)\b", re.IGNORECASE),
+    "development": re.compile(r"\b(?:development|dev)\s+(?:environment|server|cluster|instance)s?\b|\bdev\b", re.IGNORECASE),
+    "test": re.compile(r"\b(?:test(?:ing)?|qa)\s+(?:environment|server|cluster|instance)s?\b", re.IGNORECASE),
+    "sandbox": re.compile(r"\bsandbox\b", re.IGNORECASE),
+}
+
+
+def environments(text: str) -> frozenset[str]:
+    return frozenset(name for name, pattern in _ENVIRONMENTS.items() if pattern.search(text or ""))
+
+
+def different_scopes(first: Claim, second: Claim) -> bool:
+    """True when the claims are about different environments ("staging" vs. "production").
+
+    Values that differ between environments are expected, so such pairs are
+    neither conflicts nor worth asking the model about.
+    """
+    a, b = environments(first.text), environments(second.text)
+    return bool(a and b and not (a & b))
+
+
 def rules_can_decide(first: Claim, second: Claim) -> bool:
     """True when both claims state comparable values for the same attribute.
 
