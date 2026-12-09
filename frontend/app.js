@@ -750,6 +750,10 @@ function renderRunProgress(run) {
   if (run.failed_pair_count) details.push(`${run.failed_pair_count} invalid answers`);
   const mean = run.timings?.llm_request_mean;
   if (mean) details.push(`~${(mean / 1000).toFixed(1)} s per model call`);
+  if (mean && run.phase === "semantic" && run.progress_total > run.progress_current) {
+    const seconds = ((run.progress_total - run.progress_current) * mean) / 1000;
+    details.push(seconds < 90 ? `about ${Math.ceil(seconds)} s left` : `about ${Math.ceil(seconds / 60)} min left`);
+  }
   $("run-details").textContent = details.join(" · ");
 }
 
