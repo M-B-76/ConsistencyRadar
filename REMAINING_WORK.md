@@ -75,7 +75,7 @@ is the main open quality problem.
 | 15 | Dedicated vector store | Not started |
 | 16 | Durable worker system | Not started |
 | 17 | Analysis history | Done |
-| 18 | Authentication and authorization | Partly done (shared token) |
+| 18 | Authentication and authorization | Done (accounts and project roles; no SSO) |
 | 19 | Sensitive-document protection | Mostly done |
 | 20 | Ollama host security | Partly done |
 | 21 | Deployment | Done (Docker build not yet run) |
@@ -160,7 +160,7 @@ retries, and cancellation.
 
 ### 18–20. Security
 
-- Per-user accounts and project-level permissions (one shared token today).
+- Single sign-on (OIDC/SAML) and password reset; accounts and project roles exist.
 - Encryption at rest for stored originals; configurable retention periods.
 - Authentication in front of the Ollama host (proxy) and documented firewall
   setup (the firewall rule used during development allows one IP only).

@@ -64,6 +64,10 @@ select { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; col
 .link-button { background: transparent !important; color: #58a6ff; }
 .auth-form { border-bottom: 1px solid #30363d; margin-bottom: 18px; padding-bottom: 18px; }
 .auth-form[hidden] { display: none; }
+.signed-in { align-items: center; display: flex; gap: 8px; margin: 0 0 14px; }
+.signed-in[hidden] { display: none; }
+.member-form { margin-top: 14px; }
+.member-form[hidden] { display: none; }
 .project-picker { margin-top: 16px; }
 .project-picker select { min-width: 260px; }
 .project-row { justify-content: flex-start; }

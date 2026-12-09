@@ -51,6 +51,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Start an analysis with this provider when something changed.",
     )
     sync.add_argument("--watch", type=float, metavar="SECONDS", help="Repeat every SECONDS until interrupted.")
+
+    user = commands.add_parser("create-user", help="Create a user account (AUTH_MODE=users).")
+    user.add_argument("username")
+    user.add_argument("--admin", action="store_true", help="Grant access to all projects and user management.")
+    user.add_argument(
+        "--password-env", metavar="VARIABLE",
+        help="Read the password from this environment variable instead of prompting.",
+    )
     args = parser.parse_args(argv)
     # Document text can hold characters the console encoding cannot show
     # (e.g. a cp1252 Windows pipe); replace them instead of crashing.
@@ -59,7 +67,37 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(errors="replace")
     if args.command == "sync":
         return run_sync(args)
+    if args.command == "create-user":
+        return run_create_user(args)
     return run_check(args)
+
+
+def run_create_user(args) -> int:
+    """Create an account in the database configured by DATABASE_URL."""
+    import getpass
+
+    from app.services import accounts
+    from app.services.ingestion.service import IngestionService
+
+    if args.password_env:
+        password = os.environ.get(args.password_env, "")
+    else:
+        password = getpass.getpass(f"Password for {args.username}: ")
+        if password != getpass.getpass("Repeat the password: "):
+            print("The passwords do not match.", file=sys.stderr)
+            return EXIT_ERROR
+    service = IngestionService()
+    try:
+        with service.sessions() as session:
+            user = accounts.create_user(session, args.username, password, is_admin=args.admin)
+            session.commit()
+            print(f"Created {'administrator' if user.is_admin else 'user'} '{user.username}'.")
+        return EXIT_OK
+    except accounts.AccountError as error:
+        print(str(error), file=sys.stderr)
+        return EXIT_ERROR
+    finally:
+        service.dispose()
 
 
 def run_sync(args, client=None) -> int:

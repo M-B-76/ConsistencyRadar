@@ -12,7 +12,8 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
-    AnalysisRun, Chunk, Claim, Document, EvidenceCheck, Finding, PairComparison, Project, Rule, Source,
+    AnalysisRun, Chunk, Claim, Document, EvidenceCheck, Finding, PairComparison, Project, ProjectMember,
+    Rule, Source,
 )
 from app.services.storage.local import LocalSourceStorage
 
@@ -84,6 +85,7 @@ def delete_project(session: Session, storage: LocalSourceStorage, project: Proje
     session.execute(delete(Rule).where(Rule.project_id == project.id))
     session.execute(delete(EvidenceCheck).where(EvidenceCheck.project_id == project.id))
     session.execute(delete(AnalysisRun).where(AnalysisRun.project_id == project.id))
+    session.execute(delete(ProjectMember).where(ProjectMember.project_id == project.id))
     session.execute(delete(Project).where(Project.id == project.id))
     storage.delete_project(project.id)
     return counts

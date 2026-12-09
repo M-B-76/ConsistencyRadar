@@ -21,8 +21,24 @@ _PROTECTED_EXACT = {"/health/ollama"}
 
 
 def configured_token() -> str | None:
+    """The shared API token, when the shared-token mode is active."""
+    if auth_mode() != "token":
+        return None
     token = os.getenv("API_TOKEN", "").strip()
     return token or None
+
+
+def auth_mode() -> str:
+    """``none``, ``token`` (shared API_TOKEN), or ``users`` (accounts and project roles).
+
+    Defaults to ``token`` when API_TOKEN is set, otherwise ``none``.
+    """
+    mode = os.getenv("AUTH_MODE", "").strip().lower()
+    if not mode:
+        return "token" if os.getenv("API_TOKEN", "").strip() else "none"
+    if mode not in {"none", "token", "users"}:
+        raise ValueError("AUTH_MODE must be none, token, or users.")
+    return mode
 
 
 def session_value(token: str) -> str:

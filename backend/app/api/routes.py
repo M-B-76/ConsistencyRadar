@@ -1,6 +1,8 @@
 """HTTP endpoints for projects and source ingestion."""
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
+
+from app.api.accounts import authorize, signed_in_user
 from fastapi.responses import Response
 
 from app.models.schemas import (
@@ -27,7 +29,8 @@ from app.models.schemas import (
 from app.services.ingestion.service import ActiveRunError, ExternalLLMNotAllowed, IngestionService
 from app.services.reports.builder import FORMATS
 
-router = APIRouter(prefix="/api")
+# Authentication and project roles (AUTH_MODE=users) are checked for every route.
+router = APIRouter(prefix="/api", dependencies=[Depends(authorize)])
 ingestion_service = IngestionService()
 
 
@@ -37,14 +40,16 @@ ingestion_service = IngestionService()
     status_code=status.HTTP_201_CREATED,
     tags=["projects"],
 )
-def create_project(payload: ProjectCreate) -> ProjectResponse:
-    return ingestion_service.create_project(payload.name)
+def create_project(payload: ProjectCreate, request: Request) -> ProjectResponse:
+    user = signed_in_user(request)
+    return ingestion_service.create_project(payload.name, owner_id=user.id if user else None)
 
 
 @router.get("/projects", response_model=list[ProjectResponse], tags=["projects"])
-def list_projects() -> list[ProjectResponse]:
-    """All projects, newest first."""
-    return ingestion_service.list_projects()
+def list_projects(request: Request) -> list[ProjectResponse]:
+    """Projects, newest first: with user accounts, those the user belongs to."""
+    user = signed_in_user(request)
+    return ingestion_service.list_projects(member_id=user.id if user and not user.is_admin else None)
 
 
 @router.patch("/projects/{project_id}", response_model=ProjectResponse, tags=["projects"])

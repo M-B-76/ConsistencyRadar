@@ -12,6 +12,7 @@ async function request(path, options = {}) {
   const response = await fetch(`${apiBase}${path}`, {credentials: "include", ...options});
   const body = await response.json().catch(() => ({}));
   if (response.status === 401 && body.auth === "token") showAuthForm();
+  if (response.status === 401 && body.detail?.auth === "users") showLoginForm();
   if (!response.ok) {
     const detail = body.detail;
     const message = typeof detail === "string" ? detail : detail?.message || "The request failed.";
@@ -458,6 +459,7 @@ async function openProject(project) {
   $("allow-external-llm").checked = Boolean(project.allow_external_llm);
   try { localStorage.setItem(LAST_PROJECT_KEY, project.id); } catch { /* storage unavailable */ }
   await refreshDashboard();
+  await refreshMembers();
 }
 
 async function loadProjectList(selectedId) {
@@ -474,7 +476,7 @@ confirmClick($("delete-project"), async () => {
   await request(`/api/projects/${projectId}`, {method: "DELETE"});
   projectId = null;
   try { localStorage.removeItem(LAST_PROJECT_KEY); } catch { /* storage unavailable */ }
-  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project", "external-llm-setting"]) $(id).hidden = true;
+  for (const id of ["workspace", "rules-panel", "metrics", "analysis-panel", "delete-project", "external-llm-setting", "members-panel"]) $(id).hidden = true;
   $("project-id").textContent = `${name} was deleted.`;
   await loadProjectList();
 });
@@ -523,8 +525,81 @@ $("auth-form").addEventListener("submit", async (event) => {
   } catch (error) { $("project-id").textContent = error.message; }
 });
 
+let currentUser = null;
+
+function showLoginForm() {
+  $("login-form").hidden = false;
+  $("signed-in").hidden = true;
+  $("project-id").textContent = "Sign in to see your projects.";
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const result = await request("/api/auth/login", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({username: $("login-username").value.trim(), password: $("login-password").value}),
+    });
+    $("login-password").value = "";
+    $("login-form").hidden = true;
+    showSignedIn(result.user);
+    await startDashboard();
+  } catch (error) { $("project-id").textContent = error.message; }
+});
+
+$("sign-out").addEventListener("click", async () => {
+  try { await request("/api/auth/logout", {method: "POST"}); } catch { /* already signed out */ }
+  currentUser = null;
+  window.location.reload();
+});
+
+function showSignedIn(user) {
+  currentUser = user;
+  $("signed-in-name").textContent = user.username + (user.is_admin ? " (administrator)" : "");
+  $("signed-in").hidden = false;
+}
+
+async function refreshMembers() {
+  if (!currentUser) return;
+  let members;
+  try { members = await request(`/api/projects/${projectId}/members`); } catch { return; }
+  $("members-panel").hidden = false;
+  const myRole = currentUser.is_admin ? "owner" : members.find((m) => m.id === currentUser.id)?.role;
+  $("member-form").hidden = myRole !== "owner";
+  $("members-list").replaceChildren(...members.map((member) => {
+    const item = document.createElement("div");
+    item.className = "rule";
+    item.innerHTML = `<div><p class="rule-text">${escapeHtml(member.username)}</p><p class="muted">${escapeHtml(member.role)}</p></div>
+      ${myRole === "owner" ? '<div class="rule-actions"><button type="button" class="link-button danger">Remove</button></div>' : ""}`;
+    const remove = item.querySelector("button");
+    if (remove) confirmClick(remove, async () => {
+      await request(`/api/projects/${projectId}/members/${member.id}`, {method: "DELETE"});
+      showMessage(`${member.username} was removed from the project.`);
+      await refreshMembers();
+    });
+    return item;
+  }));
+}
+
+$("member-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await request(`/api/projects/${projectId}/members`, {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({username: $("member-username").value.trim(), role: $("member-role").value}),
+    });
+    $("member-username").value = "";
+    showMessage("Member saved.");
+    await refreshMembers();
+  } catch (error) { showMessage(error.message); }
+});
+
 async function startDashboard() {
   try {
+    const me = await request("/api/auth/me").catch(() => null);
+    if (me?.user) showSignedIn(me.user);
     const projects = await loadProjectList();
     // A ?project=<id> link opens that project; otherwise reopen the last one.
     let lastId = new URLSearchParams(window.location.search).get("project");

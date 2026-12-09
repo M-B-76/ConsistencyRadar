@@ -11,7 +11,7 @@ from app.core.database import create_session_factory, initialize_database
 from app.core.logging import get_logger
 from app.services import notifications
 from app.models.entities import (
-    AnalysisRun, Claim, Chunk, Document, EvidenceCheck, Finding, Project, Rule, Source,
+    AnalysisRun, Claim, Chunk, Document, EvidenceCheck, Finding, Project, ProjectMember, Rule, Source,
 )
 from app.models.schemas import (
     ChunkResponse,
@@ -104,10 +104,14 @@ class IngestionService:
         """Close pooled database connections (lets tests delete their database)."""
         self._session_factory.kw["bind"].dispose()
 
-    def create_project(self, name: str) -> ProjectResponse:
+    def create_project(self, name: str, owner_id: str | None = None) -> ProjectResponse:
         project = Project(id=str(uuid4()), name=name, created_at=datetime.now(timezone.utc))
         with self._session_factory() as session:
             session.add(project)
+            if owner_id is not None:
+                session.add(ProjectMember(
+                    project_id=project.id, user_id=owner_id, role="owner", created_at=project.created_at,
+                ))
             session.commit()
             return self._project_response(project)
 
@@ -176,12 +180,19 @@ class IngestionService:
                 "use the local Ollama provider."
             )
 
-    def list_projects(self) -> list[ProjectResponse]:
+    def sessions(self):
+        """A new database session (for the accounts layer)."""
+        return self._session_factory()
+
+    def list_projects(self, member_id: str | None = None) -> list[ProjectResponse]:
+        """All projects, or only those ``member_id`` belongs to."""
         with self._session_factory() as session:
-            projects = session.scalars(
-                select(Project).order_by(Project.created_at.desc(), Project.id)
-            ).all()
-            return [self._project_response(project) for project in projects]
+            statement = select(Project).order_by(Project.created_at.desc(), Project.id)
+            if member_id is not None:
+                statement = statement.join(ProjectMember, ProjectMember.project_id == Project.id).where(
+                    ProjectMember.user_id == member_id
+                )
+            return [self._project_response(project) for project in session.scalars(statement).all()]
 
     def get_project(self, project_id: str) -> ProjectResponse:
         with self._session_factory() as session:

@@ -279,6 +279,7 @@ the configured chat and embedding models are installed (`200` when ready,
 | `OLLAMA_EMBEDDING_TIMEOUT` | `180` | Seconds per Ollama embedding request (allows for loading the model). |
 | `OLLAMA_EMBEDDING_BATCH_SIZE` | `32` | Texts per batch embedding request. |
 | `AZURE_OPENAI_TIMEOUT` | `60` | Seconds per Azure OpenAI request. |
+| `AUTH_MODE` | `none` / `token` | `users` for accounts and project roles, `token` for one shared token, `none` for no authentication. |
 | `API_TOKEN` | unset | Require this token for the API (see Access token). |
 | `CORS_ORIGINS` | `http://127.0.0.1:5500,http://localhost:5500` | Origins allowed to call the API from a separately served dashboard. |
 | `FRONTEND_PATH` | `frontend/` | Dashboard files served at `/app`. |
@@ -359,6 +360,25 @@ tar czf /backup/radar-data.tgz -C /data .`. Set `OLLAMA_BASE_URL`,
 `EMBEDDING_PROVIDER`, and the other variables above in your shell or a `.env`
 file. The port is bound to `127.0.0.1` only; expose it on the network
 deliberately, and set `API_TOKEN` when you do.
+
+### User accounts and project roles
+
+Set `AUTH_MODE=users` for personal accounts. Create the first administrator
+with `consistency-radar create-user admin --admin` (it prompts for the
+password, or reads it from the variable named by `--password-env`); the
+database is the one `DATABASE_URL` points to. Users sign in from the dashboard
+(`POST /api/auth/login`, HttpOnly session cookie; API clients send the returned
+token as `Authorization: Bearer`). Passwords are hashed with scrypt and only a
+hash of each session token is stored; sessions last 12 hours.
+
+Each project has members with a role: **viewer** (read), **editor** (upload,
+analyse, rules, review), or **owner** (settings, deletion, members; at least
+one per project). The creator of a project is its owner. People who are not
+members get 404 for a project, so its existence is not revealed.
+Administrators see every project and manage users (`GET/POST /api/users`).
+Members are managed with `GET/PUT /api/projects/{id}/members` and
+`DELETE /api/projects/{id}/members/{user_id}`, or in the dashboard.
+`AUTH_MODE` defaults to `token` when `API_TOKEN` is set, otherwise `none`.
 
 ### Access token
 

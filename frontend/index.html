@@ -22,6 +22,18 @@
             <button type="submit">Unlock</button>
           </div>
         </form>
+        <form id="login-form" class="auth-form" hidden>
+          <label for="login-username">Sign in</label>
+          <div class="form-row">
+            <input id="login-username" autocomplete="username" placeholder="Username" required />
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Password" required />
+            <button type="submit">Sign in</button>
+          </div>
+        </form>
+        <p id="signed-in" class="muted signed-in" hidden>
+          Signed in as <strong id="signed-in-name"></strong>
+          <button id="sign-out" type="button" class="link-button">Sign out</button>
+        </p>
         <form id="project-form">
           <label for="project-name">Project name</label>
           <div class="form-row">
@@ -82,6 +94,25 @@
           </div>
         </form>
         <div id="rules-list" class="rules-list"></div>
+      </section>
+
+      <section class="panel" id="members-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ACCESS</p>
+            <h2>Project members</h2>
+          </div>
+        </div>
+        <div id="members-list" class="rules-list"></div>
+        <form id="member-form" class="form-row member-form">
+          <input id="member-username" placeholder="Username" required />
+          <select id="member-role" aria-label="Role">
+            <option value="viewer">Viewer: read only</option>
+            <option value="editor" selected>Editor: upload, analyse, review</option>
+            <option value="owner">Owner: settings, deletion, members</option>
+          </select>
+          <button type="submit">Add or update</button>
+        </form>
       </section>
 
       <section class="metrics" id="metrics" hidden>

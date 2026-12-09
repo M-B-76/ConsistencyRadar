@@ -11,6 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.api.routes import ingestion_service, router
+from app.api.accounts import current_user, router as accounts_router
+from app.core.auth import auth_mode
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.auth import (
     SESSION_COOKIE,
@@ -57,6 +59,7 @@ app.add_middleware(
     allow_headers=["*"],
     allow_credentials=True,  # session cookie for a separately served dashboard
 )
+app.include_router(accounts_router)
 app.include_router(router)
 
 # Serve the dashboard from the API so a single process is enough to run it.
@@ -135,8 +138,10 @@ def health_check() -> JSONResponse:
 
 
 @app.get("/health/ollama", tags=["system"])
-def ollama_health_check() -> JSONResponse:
+def ollama_health_check(request: Request) -> JSONResponse:
     """Report whether the Ollama host is reachable and the configured models are pulled."""
+    if auth_mode() == "users":
+        current_user(request)  # reveals the LLM host address: signed-in users only
     report = check_ollama()
     healthy = report["reachable"] and report["error"] is None
     return JSONResponse(report, status_code=200 if healthy else 503)
