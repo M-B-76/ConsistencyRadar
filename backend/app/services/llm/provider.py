@@ -96,24 +96,27 @@ class OllamaChatProvider:
             raise ValueError("OLLAMA_NUM_CTX must be at least 512.")
         self.keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
         self._client = client or httpx.Client(
-            timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 120.0)
+            timeout=timeout_from_environment("OLLAMA_CHAT_TIMEOUT", 300.0)
         )
 
     def complete(self, messages: list[dict[str, str]]) -> str:
+        body = {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": False,
+            # Constrain output to valid JSON and make answers repeatable.
+            "format": "json",
+            "options": {"temperature": 0, "num_ctx": self.num_ctx},
+            # Keep the model loaded between comparisons of a run.
+            "keep_alive": self.keep_alive,
+        }
         try:
-            response = self._client.post(
-                f"{self.base_url}/api/chat",
-                json={
-                    "model": self.model_name,
-                    "messages": messages,
-                    "stream": False,
-                    # Constrain output to valid JSON and make answers repeatable.
-                    "format": "json",
-                    "options": {"temperature": 0, "num_ctx": self.num_ctx},
-                    # Keep the model loaded between comparisons of a run.
-                    "keep_alive": self.keep_alive,
-                },
-            )
+            try:
+                response = self._client.post(f"{self.base_url}/api/chat", json=body)
+            except httpx.TimeoutException:
+                # Right after a model load the first answer can be very slow on a
+                # partly offloaded model; the next request is fast again.
+                response = self._client.post(f"{self.base_url}/api/chat", json=body)
             response.raise_for_status()
             content = response.json()["message"]["content"]
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:

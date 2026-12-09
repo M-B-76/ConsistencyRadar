@@ -275,7 +275,7 @@ the configured chat and embedding models are installed (`200` when ready,
 | `ANALYSIS_TIMEOUT_SECONDS` | `1800` | Total time budget for one analysis run; completed comparisons are kept. |
 | `ANALYSIS_MAX_PAIRS` | `500` | Maximum semantic candidate pairs sent to the model per run. |
 | `CLAIM_SIMILARITY_THRESHOLD` | `0.35` | Minimum embedding similarity for a candidate pair. |
-| `OLLAMA_CHAT_TIMEOUT` | `120` | Seconds per Ollama chat request. |
+| `OLLAMA_CHAT_TIMEOUT` | `300` | Seconds per Ollama chat request (a timed-out request is retried once). |
 | `OLLAMA_EMBEDDING_TIMEOUT` | `180` | Seconds per Ollama embedding request (allows for loading the model). |
 | `OLLAMA_EMBEDDING_BATCH_SIZE` | `32` | Texts per batch embedding request. |
 | `AZURE_OPENAI_TIMEOUT` | `60` | Seconds per Azure OpenAI request. |

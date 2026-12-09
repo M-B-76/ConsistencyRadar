@@ -357,7 +357,12 @@ def _extract_statements(session, project_id, llm, embed, embedding_model, progre
     if not chunks:
         return
     progress.phase("semantic_extraction", total=len(chunks))
-    added = rejected = 0
+    rejected = 0
+    processed: list[Chunk] = []
+    pending: list[tuple[Chunk, object]] = []  # (chunk, statement) to add
+    # Absolute spans already claimed per document: chunks overlap, so a sentence
+    # may already be a claim, or be proposed again by the neighbouring chunk.
+    taken: dict[str, list[tuple[int, int]]] = {}
     for index, chunk in enumerate(chunks, start=1):
         if time.monotonic() > deadline:
             raise AnalysisTimeout(
@@ -371,36 +376,40 @@ def _extract_statements(session, project_id, llm, embed, embedding_model, progre
             progress.update(progress_current=index)
             continue
         rejected += dropped
-        # Compare with every claim of the document: chunks overlap, so a sentence
-        # may already be a claim of the neighbouring chunk.
-        existing = [
-            (claim.start_offset - chunk.start_offset, claim.end_offset - chunk.start_offset)
+        spans = taken.setdefault(chunk.document_id, [
+            (claim.start_offset, claim.end_offset)
             for sibling in chunk.document.chunks
             for claim in sibling.claims
-        ]
-        new = [
-            s for s in statements
-            if not any(s.start_offset < end and start < s.end_offset for start, end in existing)
-        ]
-        vectors = embed([s.text for s in new]) if new else []
-        for statement, vector in zip(new, vectors):
-            chunk.claims.append(
-                Claim(
-                    id=str(uuid4()),
-                    **statement_fields(statement),
-                    start_offset=chunk.start_offset + statement.start_offset,
-                    end_offset=chunk.start_offset + statement.end_offset,
-                    page_number=chunk.page_number,
-                    section=chunk.section,
-                    embedding=vector,
-                    embedding_model=embedding_model,
-                )
-            )
-            added += 1
-        chunk.llm_extraction_model = model
-        progress.timings["llm_claims_added"] = added
-        progress.timings["llm_claims_rejected"] = rejected
+        ])
+        for statement in statements:
+            start = chunk.start_offset + statement.start_offset
+            end = chunk.start_offset + statement.end_offset
+            if not any(start < other_end and other_start < end for other_start, other_end in spans):
+                spans.append((start, end))
+                pending.append((chunk, statement))
+        processed.append(chunk)
         progress.update(progress_current=index)
+
+    # One embedding request for all new statements: alternating chat and
+    # embedding models on a small GPU forces slow model swaps.
+    vectors = embed([statement.text for _chunk, statement in pending]) if pending else []
+    for (chunk, statement), vector in zip(pending, vectors):
+        chunk.claims.append(
+            Claim(
+                id=str(uuid4()),
+                **statement_fields(statement),
+                start_offset=chunk.start_offset + statement.start_offset,
+                end_offset=chunk.start_offset + statement.end_offset,
+                page_number=chunk.page_number,
+                section=chunk.section,
+                embedding=vector,
+                embedding_model=embedding_model,
+            )
+        )
+    for chunk in processed:
+        chunk.llm_extraction_model = model
+    progress.timings["llm_claims_added"] = len(pending)
+    progress.timings["llm_claims_rejected"] = rejected
     session.commit()
 
 

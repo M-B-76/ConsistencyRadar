@@ -115,3 +115,16 @@ def test_health_check_reports_unreachable_host(monkeypatch) -> None:
 
     assert report["reachable"] is False
     assert "Cannot connect" in report["error"]
+
+
+def test_chat_retries_once_after_a_timeout() -> None:
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow first answer", request=request)
+        return httpx.Response(200, json={"message": {"content": '{"ok": true}'}})
+
+    assert _chat(handler).complete([{"role": "user", "content": "x"}]) == '{"ok": true}'
+    assert len(calls) == 2
