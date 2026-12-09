@@ -143,6 +143,10 @@ def _values_conflict(first: _Structure, second: _Structure) -> bool:
     a, b = _sortable(first), _sortable(second)
     if a is None or b is None:
         return first.value != second.value  # normalized strings
+    if first.kind == "date" and second.kind == "date":
+        # "March 2025" and "2025-03-31" agree at month precision: compare the common part.
+        length = min(len(a), len(b))
+        a, b = a[:length], b[:length]
     bounds = (first.bound, second.bound)
     if first.bound == second.bound:
         return not _equal(a, b)
@@ -162,9 +166,10 @@ def _values_conflict(first: _Structure, second: _Structure) -> bool:
 
 
 def _sortable(structure: _Structure):
-    if structure.kind == "version":
+    if structure.kind in {"version", "date"}:
+        separator = "-" if structure.kind == "date" else "."
         try:
-            return tuple(int(part) for part in structure.value.split("."))
+            return tuple(int(part) for part in structure.value.split(separator))
         except ValueError:
             return None
     try:

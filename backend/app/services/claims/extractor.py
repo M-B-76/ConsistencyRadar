@@ -223,7 +223,7 @@ def parse_sentence(sentence: str, config: bool = False) -> ClaimCandidate | None
         normalized_value=value.normalized,
         value_kind=value.kind,
         dimension=value.dimension,
-        bound=_bound(sentence, value.start, value.end),
+        bound=_date_bound(sentence, value.start) if value.kind == "date" else _bound(sentence, value.start, value.end),
         key_terms=_config_key_terms(config_line.group("key"))
         if config and config_line
         else _key_terms(sentence, value),
@@ -260,13 +260,70 @@ def _key_unit(key: str) -> tuple[str, float, str] | None:
     return _UNITS.get(words[-1])
 
 
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        [("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"), ("may",),
+         ("june", "jun"), ("july", "jul"), ("august", "aug"), ("september", "sep", "sept"),
+         ("october", "oct"), ("november", "nov"), ("december", "dec")],
+        start=1,
+    )
+    for name in names
+}
+_MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_DATE_PATTERNS = [
+    # 2025-03-31, 2025/03/31
+    (re.compile(r"\b(?P<y>\d{4})[-/](?P<m>\d{1,2})[-/](?P<d>\d{1,2})\b"), True),
+    # 31 March 2025, 31st of March 2025
+    (re.compile(rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?:\s+of)?\s+(?P<mon>{_MONTH})\.?,?\s+(?P<y>\d{{4}})\b", re.I), True),
+    # March 31, 2025
+    (re.compile(rf"\b(?P<mon>{_MONTH})\.?\s+(?P<d>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y>\d{{4}})\b", re.I), True),
+    # March 2025 (month precision)
+    (re.compile(rf"\b(?P<mon>{_MONTH})\.?\s+(?P<y>\d{{4}})\b", re.I), False),
+]
+
+
+def _date_value(sentence: str) -> _Value | None:
+    """The first calendar date in the sentence, normalized to ISO (``2025-03`` or ``2025-03-31``)."""
+    found = []
+    for pattern, has_day in _DATE_PATTERNS:
+        for match in pattern.finditer(sentence):
+            year = int(match.group("y"))
+            month = _MONTHS[match.group("mon").lower()] if "mon" in pattern.groupindex else int(match.group("m"))
+            day = int(match.group("d")) if has_day else None
+            if not (1900 <= year <= 2200 and 1 <= month <= 12 and (day is None or 1 <= day <= 31)):
+                continue
+            normalized = f"{year:04d}-{month:02d}" + (f"-{day:02d}" if day else "")
+            found.append((match.start(), -len(match.group()), match, normalized))
+    if not found:
+        return None
+    _start, _length, match, normalized = min(found)
+    return _Value(match.start(), match.end(), match.group(), "date", "date", normalized, None)
+
+
+def _date_bound(sentence: str, value_start: int) -> str:
+    """``by``/``before``/``until`` is a deadline (max); ``from``/``since``/``after`` a start (min)."""
+    before = sentence[:value_start].lower()
+    tail = before[-40:]
+    if re.search(r"\b(?:by|before|until|till|no later than|not later than|deadline|due)\b[^.]*$", tail):
+        return "max"
+    if re.search(r"\b(?:from|since|after|starting|as of|effective|no earlier than|not before)\b[^.]*$", tail):
+        return "min"
+    return "exact"
+
+
 def _find_value(sentence: str, has_claim_language: bool) -> _Value | None:
     quantity = _QUANTITY_PATTERN.search(sentence)
     if quantity:
         return _quantity_value(quantity)
+    date = _date_value(sentence)
+    # A date is a claim only as a rule, deadline, or start ("published on 3 May"
+    # in two reports is not a contradiction).
+    if date is not None and (has_claim_language or _date_bound(sentence, date.start) != "exact"):
+        return date
     for identifier in _IDENTIFIER_PATTERN.finditer(sentence):
         name = identifier.group("name").lower()
-        if name in _STOPWORDS:
+        if name in _STOPWORDS or name in _MONTHS:
             continue
         # Without claim language, only acronyms ("AES-256", "TLS 1.3") are treated
         # as versioned identifiers; "Chapter 3" or "Figure 2" are not claims.
