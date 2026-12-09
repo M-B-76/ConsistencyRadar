@@ -7,13 +7,14 @@ configuration setting, so it can be compared with prose ("Invoices are
 retained for 7 years") and checked against rules.
 
 The first row is the header; the first non-empty cell of a row labels it.
-XLSX is read with the standard library: values are taken as stored, so dates
-appear as Excel serial numbers and formulas as their last computed value.
+XLSX is read with the standard library: cells formatted as dates become ISO
+dates, formulas show their last computed value.
 """
 
 from __future__ import annotations
 
 import csv
+from datetime import date, timedelta
 from io import BytesIO, StringIO
 import re
 from xml.etree import ElementTree
@@ -44,10 +45,11 @@ def read_xlsx(content: bytes) -> list[tuple[str, list[list[str]]]]:
     try:
         with zipfile.ZipFile(BytesIO(content)) as archive:
             shared = _shared_strings(archive)
+            date_styles = _date_styles(archive)
             sheets = []
             for name, path in _sheet_paths(archive):
                 root = ElementTree.fromstring(archive.read(path))
-                sheets.append((name, _sheet_rows(root, shared)))
+                sheets.append((name, _sheet_rows(root, shared, date_styles)))
             return sheets
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
         raise TableParseError("The XLSX file could not be parsed.") from error
@@ -103,7 +105,42 @@ def _sheet_paths(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
     return paths
 
 
-def _sheet_rows(root, shared: list[str]) -> list[list[str]]:
+_BUILTIN_DATE_FORMATS = set(range(14, 23)) | {45, 46, 47}
+_EXCEL_EPOCH = date(1899, 12, 30)
+
+
+def _date_styles(archive: zipfile.ZipFile) -> set[int]:
+    """Indexes of cell styles whose number format is a date."""
+    try:
+        root = ElementTree.fromstring(archive.read("xl/styles.xml"))
+    except KeyError:
+        return set()
+    custom = {}
+    for fmt in root.iter(f"{_SHEET_NS}numFmt"):
+        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "")).lower()
+        custom[int(fmt.get("numFmtId", "0"))] = bool(re.search(r"[dy]", code)) or bool(
+            re.search(r"(?<![hs:])m", code) and not re.search(r"[hs]", code)
+        )
+    cell_formats = root.find(f"{_SHEET_NS}cellXfs")
+    styles = set()
+    for index, xf in enumerate(cell_formats if cell_formats is not None else []):
+        format_id = int(xf.get("numFmtId", "0"))
+        if format_id in _BUILTIN_DATE_FORMATS or custom.get(format_id):
+            styles.add(index)
+    return styles
+
+
+def _serial_date(text: str) -> str | None:
+    try:
+        serial = float(text)
+    except ValueError:
+        return None
+    if not 1 <= serial < 2958466:  # Excel's date range
+        return None
+    return (_EXCEL_EPOCH + timedelta(days=int(serial))).isoformat()
+
+
+def _sheet_rows(root, shared: list[str], date_styles: set[int] = frozenset()) -> list[list[str]]:
     rows = []
     for row in root.iter(f"{_SHEET_NS}row"):
         cells: dict[int, str] = {}
@@ -120,6 +157,8 @@ def _sheet_rows(root, shared: list[str]) -> list[list[str]]:
                 text = shared[index] if index < len(shared) else ""
             elif kind == "b":
                 text = "true" if value.text == "1" else "false"
+            elif date_styles and int(cell.get("s", "0")) in date_styles and _serial_date(value.text):
+                text = _serial_date(value.text)
             else:
                 text = value.text
                 if re.fullmatch(r"-?\d+\.0+", text):

@@ -110,3 +110,27 @@ def test_spreadsheet_values_contradict_prose_and_violate_rules(tmp_path) -> None
     assert texts[frozenset(("Chat transcripts Retention = 30 days", "Chat transcripts are retained for 90 days."))] == "contradiction"
     assert texts[frozenset(("Passwords must be at least 12 characters.", "Minimum password length Value = 8"))] == "compliance_violation"
     assert len(findings) == 2
+
+
+def test_xlsx_date_cells_become_iso_dates() -> None:
+    buffer = BytesIO(_xlsx({"Reviews": [["Policy", "Next review", "Retention"], ["Backups", 45748, 35]]}))
+    with zipfile.ZipFile(buffer, "a") as archive:
+        # Style 1 is a custom date format, style 0 the general number format.
+        archive.writestr("xl/styles.xml",
+                         f'<styleSheet {NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>'
+                         '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>')
+        sheet = archive.read("xl/worksheets/sheet1.xml").decode()
+    content = buffer.getvalue()
+    rebuilt = BytesIO()
+    with zipfile.ZipFile(BytesIO(content)) as source, zipfile.ZipFile(rebuilt, "w") as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                data = sheet.replace('<c r="B2">', '<c r="B2" s="1">').encode()
+            if item.filename not in {i.filename for i in target.infolist()}:
+                target.writestr(item.filename, data)
+
+    lines = parse_source("reviews.xlsx", rebuilt.getvalue()).content.splitlines()
+
+    assert "Backups Next review = 2025-04-01" in lines
+    assert "Backups Retention = 35" in lines

@@ -120,8 +120,7 @@ does not lose recall:
 
 - Numbers separated from their noun by modifiers ("5 failed login attempts");
   the LLM path catches these, the rules do not.
-- Time ranges (dates and deadlines are normalized; XLSX dates still appear
-  as serial numbers).
+- Time ranges (dates, deadlines, and XLSX date cells are normalized).
 - Entity synonyms for the rules ("user data" vs. "customer records"); the LLM
   path handles these.
 
