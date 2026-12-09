@@ -88,7 +88,7 @@ def deterministic_detector(claims_by_document: list[list[Claim]]) -> bool:
 
 def llm_pipeline(provider_name: str, extraction: bool = True):
     """(detector, claim builder) mirroring the API's hybrid analysis with an LLM provider."""
-    from app.services.analysis.comparator import rules_can_decide
+    from app.services.analysis.comparator import different_scopes, rules_can_decide
     from app.services.analysis.semantic import compare_with_llm
     from app.services.llm.provider import AzureOpenAIProvider, OllamaChatProvider
 
@@ -102,7 +102,7 @@ def llm_pipeline(provider_name: str, extraction: bool = True):
             for second_document in claims_by_document[index + 1 :]:
                 for first in first_document:
                     for second in second_document:
-                        if rules_can_decide(first, second):
+                        if rules_can_decide(first, second) or different_scopes(first, second):
                             continue
                         decision = compare_with_llm(first, second, provider)
                         if decision.relationship != "unrelated":
