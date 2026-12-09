@@ -1,22 +1,40 @@
 # Run with:  docker compose up --build
+# With a separate analysis worker:  RUN_EXECUTION=worker docker compose --profile worker up --build
 # Dashboard: http://localhost:8000/app/   API docs: http://localhost:8000/docs
+x-radar-environment: &radar-environment
+  # Optional LLM / embedding configuration (see README). Values come from
+  # your shell or a .env file next to this compose file.
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:7b}
+  OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+  ANALYSIS_TIMEOUT_SECONDS: ${ANALYSIS_TIMEOUT_SECONDS:-1800}
+  RUN_EXECUTION: ${RUN_EXECUTION:-inline}
+  AUTH_MODE: ${AUTH_MODE:-}
+  API_TOKEN: ${API_TOKEN:-}
+
 services:
   api:
     build:
       context: .
       dockerfile: docker/Dockerfile
+    image: consistency-radar
     ports:
       - "127.0.0.1:8000:8000"   # local machine only; change deliberately to expose on the LAN
     volumes:
       - radar-data:/data        # SQLite database and original uploads
-    environment:
-      # Optional LLM / embedding configuration (see README). Values come from
-      # your shell or a .env file next to this compose file.
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:7b}
-      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
-      ANALYSIS_TIMEOUT_SECONDS: ${ANALYSIS_TIMEOUT_SECONDS:-1800}
+    environment: *radar-environment
+    restart: unless-stopped
+
+  worker:
+    # Executes queued analysis runs when RUN_EXECUTION=worker.
+    profiles: ["worker"]
+    image: consistency-radar
+    depends_on: [api]
+    command: ["consistency-radar", "worker"]
+    volumes:
+      - radar-data:/data
+    environment: *radar-environment
     restart: unless-stopped
 
 volumes:
