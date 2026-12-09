@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.api.routes import ingestion_service, router
+from app.services.ingestion.service import run_execution
 from app.api.accounts import current_user, router as accounts_router
 from app.core.auth import auth_mode
 from app.core.logging import RequestLogMiddleware, configure_logging
@@ -30,7 +31,8 @@ DEFAULT_CORS_ORIGINS = "http://127.0.0.1:5500,http://localhost:5500"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Background analysis runs do not survive a restart; release their locks.
-    ingestion_service.recover_interrupted_runs()
+    if run_execution() == "inline":
+        ingestion_service.recover_interrupted_runs()
     yield
 
 

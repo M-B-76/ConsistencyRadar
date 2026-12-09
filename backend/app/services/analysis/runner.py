@@ -46,6 +46,10 @@ from app.services.llm.provider import LLMProvider
 PROVIDERS = ("deterministic", "azure", "ollama")
 
 
+class AnalysisCancelled(RuntimeError):
+    """Someone asked to cancel the run; work done so far is kept."""
+
+
 class AnalysisTimeout(RuntimeError):
     """The run exceeded ANALYSIS_TIMEOUT_SECONDS; completed work was saved."""
 
@@ -113,6 +117,11 @@ class _Progress:
             self.run.timings = dict(self.timings)
             self.session.commit()
             self._last_commit = now
+            cancelled = self.session.scalar(
+                select(AnalysisRun.cancel_requested).where(AnalysisRun.id == self.run.id)
+            )
+            if cancelled:
+                raise AnalysisCancelled("The analysis was cancelled; completed comparisons were kept.")
 
     def finish(self) -> None:
         self._close_phase()

@@ -43,6 +43,7 @@ class ScriptedLLM:
         self.comparison_calls += 1
         return json.dumps({
             "relationship": self.relationship, "severity": "HIGH", "confidence": 0.9,
+            "conflict": "EU only vs replicas in Singapore",
             "explanation": "One statement keeps data in the EU, the other replicates it abroad.",
         })
 

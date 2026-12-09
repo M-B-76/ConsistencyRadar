@@ -26,7 +26,9 @@ from app.models.schemas import (
     SourceChangesResponse,
     SourceResponse,
 )
-from app.services.ingestion.service import ActiveRunError, ExternalLLMNotAllowed, IngestionService
+from app.services.ingestion.service import (
+    ActiveRunError, ExternalLLMNotAllowed, IngestionService, run_execution,
+)
 from app.services.reports.builder import FORMATS
 
 # Authentication and project roles (AUTH_MODE=users) are checked for every route.
@@ -259,7 +261,8 @@ def start_analysis_run(
 ) -> AnalysisRunResponse:
     try:
         run = ingestion_service.create_analysis_run(project_id, provider)
-        background_tasks.add_task(ingestion_service.execute_analysis_run, run.id)
+        if run_execution() == "inline":
+            background_tasks.add_task(ingestion_service.execute_analysis_run, run.id)
         return run
     except ExternalLLMNotAllowed as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
@@ -292,6 +295,24 @@ def list_analysis_runs(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project '{project_id}' was not found.",
+        )
+
+
+@router.post(
+    "/projects/{project_id}/analysis-runs/{run_id}/cancel",
+    response_model=AnalysisRunResponse,
+    tags=["analysis"],
+)
+def cancel_analysis_run(project_id: str, run_id: str) -> AnalysisRunResponse:
+    """Cancel a queued run, or ask a running one to stop at its next progress update."""
+    try:
+        return ingestion_service.cancel_analysis_run(project_id, run_id)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project or analysis run was not found.",
         )
 
 

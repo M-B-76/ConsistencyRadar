@@ -37,6 +37,7 @@ class FakeLLM:
         return json.dumps(
             {
                 "relationship": self.relationship,
+                "conflict": "" if self.relationship == "unrelated" else "30 days vs 90 days",
                 "severity": "HIGH",
                 "confidence": 0.9,
                 "explanation": "The values differ.",

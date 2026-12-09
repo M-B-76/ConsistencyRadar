@@ -2,11 +2,12 @@
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import os
 import time
 from uuid import uuid4
 
 from fastapi import UploadFile
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from app.core.database import create_session_factory, initialize_database
 from app.core.logging import get_logger
 from app.services import notifications
@@ -37,7 +38,7 @@ from app.services.rules.store import RULES_SOURCE_TYPE, create_rule, delete_rule
 from app.services.reports.builder import build_report, report_data
 from app.services.versioning import diff_claims
 from app.services.deletion import delete_project, delete_source
-from app.services.analysis.runner import PROVIDERS, AnalysisSettings, run_analysis
+from app.services.analysis.runner import PROVIDERS, AnalysisCancelled, AnalysisSettings, run_analysis
 from app.services.llm.provider import AzureOpenAIProvider, LLMProvider, OllamaChatProvider
 from app.services.storage.local import LocalSourceStorage
 from app.services.parsing.chunker import chunk_text
@@ -49,6 +50,15 @@ from app.services.embeddings.provider import (
 )
 
 ACTIVE_RUN_STATUSES = ("queued", "running")
+MAX_RUN_ATTEMPTS = 2
+
+
+def run_execution() -> str:
+    """``inline`` (FastAPI background task, default) or ``worker`` (separate worker processes)."""
+    mode = os.getenv("RUN_EXECUTION", "inline").strip().lower()
+    if mode not in {"inline", "worker"}:
+        raise ValueError("RUN_EXECUTION must be inline or worker.")
+    return mode
 logger = get_logger("service")
 
 
@@ -470,15 +480,17 @@ class IngestionService:
             session.commit()
             return self._analysis_run_response(run)
 
-    def execute_analysis_run(self, run_id: str) -> None:
+    def execute_analysis_run(self, run_id: str, worker_id: str = "api") -> None:
+        """Run a queued analysis, unless another worker has already claimed it."""
+        if self._claim(run_id, worker_id):
+            self.execute_claimed_run(run_id, worker_id)
+
+    def execute_claimed_run(self, run_id: str, worker_id: str) -> None:
+        """Execute a run this worker has claimed (status running)."""
         with self._session_factory() as session:
             run = session.get(AnalysisRun, run_id)
-            if run is None or run.status != "queued":
-                return
-            run.status = "running"
-            run.started_at = run.updated_at = datetime.now(timezone.utc)
-            session.commit()
-            log = {"run_id": run.id, "project_id": run.project_id, "provider": run.provider}
+            log = {"run_id": run.id, "project_id": run.project_id, "provider": run.provider,
+                   "worker": worker_id, "attempt": run.attempts}
             logger.info("analysis started", extra=log)
             try:
                 run_analysis(
@@ -486,6 +498,14 @@ class IngestionService:
                     embed=self._embedding_provider.embed_many,
                     embedding_model=self._embedding_provider.model_name,
                 )
+            except AnalysisCancelled as error:
+                session.rollback()
+                run = session.get(AnalysisRun, run_id)
+                run.status, run.phase, run.error = "cancelled", "cancelled", str(error)
+                run.completed_at = run.updated_at = datetime.now(timezone.utc)
+                session.commit()
+                logger.info("analysis cancelled", extra=log)
+                return
             except Exception as error:
                 session.rollback()
                 run = session.get(AnalysisRun, run_id)
@@ -529,6 +549,68 @@ class IngestionService:
         message = notifications.build_message(session.get(Project, run.project_id), run.id, new, settings)
         if message is not None:
             self._notify(message, settings["url"])
+
+    def _claim(self, run_id: str, worker_id: str) -> bool:
+        """Atomically move a queued run to running; False if someone else got it."""
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            claimed = session.execute(
+                update(AnalysisRun)
+                .where(AnalysisRun.id == run_id, AnalysisRun.status == "queued")
+                .values(status="running", started_at=now, updated_at=now, worker_id=worker_id,
+                        attempts=AnalysisRun.attempts + 1, error=None)
+            ).rowcount
+            session.commit()
+            return claimed == 1
+
+    def claim_next_run(self, worker_id: str) -> str | None:
+        """The oldest queued run, claimed for ``worker_id`` (worker mode)."""
+        with self._session_factory() as session:
+            candidates = session.scalars(
+                select(AnalysisRun.id).where(AnalysisRun.status == "queued")
+                .order_by(AnalysisRun.created_at, AnalysisRun.id).limit(5)
+            ).all()
+        for run_id in candidates:
+            if self._claim(run_id, worker_id):
+                return run_id
+        return None
+
+    def requeue_stale_runs(self, max_attempts: int = MAX_RUN_ATTEMPTS) -> int:
+        """Requeue running runs whose worker stopped reporting progress (worker mode)."""
+        with self._session_factory() as session:
+            running = session.scalars(select(AnalysisRun).where(AnalysisRun.status == "running")).all()
+            changed = 0
+            for run in running:
+                if not self._is_stale(run):
+                    continue
+                if run.cancel_requested:
+                    run.status, run.phase, run.error = "cancelled", "cancelled", "Cancelled while its worker was lost."
+                elif (run.attempts or 0) < max_attempts:
+                    run.status, run.phase = "queued", "queued"
+                    run.error = f"Worker {run.worker_id} stopped responding; the run was queued again."
+                else:
+                    self._fail(run, f"The run failed {run.attempts} times without completing.")
+                run.updated_at = datetime.now(timezone.utc)
+                changed += 1
+            session.commit()
+            return changed
+
+    def cancel_analysis_run(self, project_id: str, run_id: str) -> AnalysisRunResponse:
+        with self._session_factory() as session:
+            run = session.scalar(
+                select(AnalysisRun).where(AnalysisRun.id == run_id, AnalysisRun.project_id == project_id)
+            )
+            if run is None:
+                raise KeyError(run_id)
+            if run.status == "queued":
+                run.status, run.phase, run.error = "cancelled", "cancelled", "Cancelled before it started."
+                run.completed_at = run.updated_at = datetime.now(timezone.utc)
+            elif run.status == "running":
+                run.cancel_requested = True  # the runner stops at its next progress update
+            else:
+                raise ValueError(f"The run already {run.status}.")
+            session.commit()
+            return self._analysis_run_response(run)
 
     def recover_interrupted_runs(self) -> int:
         """Mark runs left queued/running by a previous process as failed.
@@ -867,7 +949,12 @@ class IngestionService:
 
     @staticmethod
     def _is_stale(run: AnalysisRun) -> bool:
-        """A run that has not reported progress for longer than the analysis timeout."""
+        """A run that has not reported progress for longer than the analysis timeout.
+
+        In worker mode a queued run is waiting for a free worker, not stale.
+        """
+        if run.status == "queued" and run_execution() == "worker":
+            return False
         timeout = AnalysisSettings.from_environment().timeout_seconds
         last_seen = run.updated_at or run.created_at
         if last_seen.tzinfo is None:  # SQLite returns naive datetimes

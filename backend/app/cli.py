@@ -52,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     sync.add_argument("--watch", type=float, metavar="SECONDS", help="Repeat every SECONDS until interrupted.")
 
+    worker = commands.add_parser("worker", help="Execute queued analysis runs (RUN_EXECUTION=worker).")
+    worker.add_argument("--poll", type=float, default=2.0, help="Seconds between queue checks (default: 2).")
+    worker.add_argument("--once", action="store_true", help="Process the queue until empty, then exit.")
+    worker.add_argument("--name", help="Worker name shown on runs (default: host and process id).")
+
     user = commands.add_parser("create-user", help="Create a user account (AUTH_MODE=users).")
     user.add_argument("username")
     user.add_argument("--admin", action="store_true", help="Grant access to all projects and user management.")
@@ -69,7 +74,43 @@ def main(argv: list[str] | None = None) -> int:
         return run_sync(args)
     if args.command == "create-user":
         return run_create_user(args)
+    if args.command == "worker":
+        return run_worker(args)
     return run_check(args)
+
+
+def run_worker(args, service=None) -> int:
+    """Claim and execute queued runs from the database configured by DATABASE_URL.
+
+    Several workers can share a database: a run is claimed with a conditional
+    update, so it is executed once. Runs whose worker stopped reporting progress
+    are queued again (at most twice) by the next worker that checks.
+    """
+    import socket
+
+    from app.services.ingestion.service import IngestionService
+
+    name = args.name or f"{socket.gethostname()}:{os.getpid()}"
+    own_service = service is None
+    service = service or IngestionService()
+    print(f"Worker {name} started.", flush=True)
+    try:
+        while True:
+            service.requeue_stale_runs()
+            run_id = service.claim_next_run(name)
+            if run_id is None:
+                if args.once:
+                    return EXIT_OK
+                time.sleep(args.poll)
+                continue
+            print(f"[{time.strftime('%H:%M:%S')}] running {run_id}", flush=True)
+            # Already claimed: execute without claiming again.
+            service.execute_claimed_run(run_id, name)
+    except KeyboardInterrupt:
+        return EXIT_OK
+    finally:
+        if own_service:
+            service.dispose()
 
 
 def run_create_user(args) -> int:

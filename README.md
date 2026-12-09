@@ -262,6 +262,17 @@ a second request returns `409` with the active `run_id`. Runs left active by an
 API restart are marked failed at startup (one API process per database is
 assumed).
 
+### Worker processes
+
+By default (`RUN_EXECUTION=inline`) runs execute inside the API process and a
+restart marks them failed. With `RUN_EXECUTION=worker` the API only queues
+runs and one or more `consistency-radar worker` processes execute them (same
+`DATABASE_URL` and settings as the API). A run is claimed with a conditional
+update, so it executes once; a run whose worker stops reporting progress is
+queued again, at most twice. `POST /api/projects/{id}/analysis-runs/{run_id}/cancel`
+cancels a queued run or stops a running one at its next progress update
+(completed LLM comparisons are kept, so starting again is cheap).
+
 ### Checking the Ollama host
 
 `GET /health/ollama` reports whether `OLLAMA_BASE_URL` is reachable and whether
@@ -289,6 +300,7 @@ the configured chat and embedding models are installed (`200` when ready,
 | `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model loaded between requests. |
 | `LLM_CLAIM_EXTRACTION` | `true` | Let LLM analysis runs extract statements without numbers. |
 | `UNSUPPORTED_CLAIM_CHECK` | `true` | Check capability/performance claims for supporting evidence in LLM runs. |
+| `RUN_EXECUTION` | `inline` | `worker` to execute runs in `consistency-radar worker` processes. |
 | `NOTIFY_WEBHOOK_URL` | unset | Incoming webhook (Slack-compatible `{"text": ...}`) called when a run finds new findings. |
 | `NOTIFY_MIN_SEVERITY` | `HIGH` | Lowest severity that triggers a notification. |
 | `NOTIFY_INCLUDE_TEXT` | `false` | Include claim text in notifications (otherwise only counts, project name, and a link). |

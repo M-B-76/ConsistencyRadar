@@ -666,6 +666,17 @@ $("analyze").addEventListener("click", async () => {
   }
 });
 
+let currentRunId = null;
+
+$("cancel-run").addEventListener("click", async () => {
+  if (!currentRunId) return;
+  try {
+    await request(`/api/projects/${projectId}/analysis-runs/${currentRunId}/cancel`, {method: "POST"});
+    $("cancel-run").hidden = true;
+    showMessage("Cancelling: the run stops after its current step.");
+  } catch (error) { showMessage(error.message); }
+});
+
 const PHASE_LABELS = {
   queued: "Queued",
   semantic_extraction: "Extracting statements with the model",
@@ -688,9 +699,14 @@ async function waitForAnalysis(runId) {
       renderRunProgress(run);
       if (run.status === "completed") return run;
       if (run.status === "failed") throw new Error(run.error || "Analysis failed.");
+      if (run.status === "cancelled") throw new Error(run.error || "The analysis was cancelled.");
+      currentRunId = run.id;
+      $("cancel-run").hidden = run.cancel_requested;
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   } finally {
+    currentRunId = null;
+    $("cancel-run").hidden = true;
     setTimeout(() => { $("run-progress").hidden = true; }, 4000);
   }
 }

@@ -73,7 +73,7 @@ is the main open quality problem.
 | 13 | Alembic migrations | Done |
 | 14 | PostgreSQL | Partly done (DDL checked, never run on a server) |
 | 15 | Dedicated vector store | Not started |
-| 16 | Durable worker system | Not started |
+| 16 | Durable worker system | Done (database-backed queue, workers, retries, cancellation) |
 | 17 | Analysis history | Done |
 | 18 | Authentication and authorization | Done (accounts and project roles; no SSO) |
 | 19 | Sensitive-document protection | Mostly done |
@@ -154,9 +154,8 @@ tens of thousands of claims.
 
 ### 16. Durable workers
 
-FastAPI background tasks in one process, with restart recovery and cached LLM
-decisions. A queue (RQ, Dramatiq, Celery) is needed for several workers,
-retries, and cancellation.
+Done with a database-backed queue (`RUN_EXECUTION=worker`). A message broker
+(Redis, RabbitMQ) would only matter at much larger scale.
 
 ### 18–20. Security
 

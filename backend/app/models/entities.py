@@ -196,6 +196,12 @@ class AnalysisRun(Base):
     failed_pair_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     pair_limit_reached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     timings: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Worker execution: attempts made, cancellation flag, and the worker running it.
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    worker_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class PairComparison(Base):

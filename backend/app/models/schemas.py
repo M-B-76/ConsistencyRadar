@@ -248,6 +248,8 @@ class AnalysisRunResponse(BaseModel):
     failed_pair_count: int = 0
     pair_limit_reached: bool = False
     timings: dict[str, float] | None = None
+    attempts: int = 0
+    cancel_requested: bool = False
 
 
 class AnalysisRunHistoryEntry(AnalysisRunResponse):
