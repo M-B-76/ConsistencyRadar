@@ -944,8 +944,14 @@ class IngestionService:
                 select(Chunk)
                 .join(Chunk.document)
                 .join(Document.source)
-                .where(Source.project_id == project_id)
+                .where(
+                    Source.project_id == project_id,
+                    Source.superseded_at.is_(None),
+                    Source.source_type != RULES_SOURCE_TYPE,
+                )
             ).all()
+            # Chunks embedded with another model (e.g. before switching provider) cannot be compared.
+            chunks = [chunk for chunk in chunks if chunk.embedding and len(chunk.embedding) == len(query_embedding)]
             results = [
                 {
                     "id": chunk.id,

@@ -152,3 +152,14 @@ def test_run_history_records_created_and_resolved_findings() -> None:
     assert (history[0]["new_findings"], history[0]["resolved_findings"]) == (0, 1)
     finding = client.get(f"/api/projects/{project_id}/findings").json()[0]
     assert (finding["run_id"], finding["resolved_run_id"]) == (first["id"], second["id"])
+
+
+def test_search_covers_current_versions_only() -> None:
+    project_id = _project()
+    _upload(project_id, "policy.md", "Retention of user data is 30 days.")
+    _upload(project_id, "policy.md", "Retention of user data is 45 days.")
+    client.post(f"/api/projects/{project_id}/rules", json={"text": "Retention of user data must be at most 60 days."})
+
+    results = client.get(f"/api/projects/{project_id}/search", params={"query": "retention of user data"}).json()
+
+    assert [r["content"] for r in results] == ["Retention of user data is 45 days."]

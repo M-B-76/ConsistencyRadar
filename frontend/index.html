@@ -71,6 +71,14 @@
           <h3>Uploaded sources</h3>
           <div id="sources-list" class="source-list"></div>
         </div>
+        <form id="search-form" class="search-form">
+          <label for="search-query">Search the sources</label>
+          <div class="form-row">
+            <input id="search-query" placeholder="e.g. data retention period" required />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <div id="search-results" class="search-results"></div>
       </section>
 
       <section class="panel" id="rules-panel" hidden>

@@ -103,6 +103,29 @@ function renderUnsupported(checks) {
   }));
 }
 
+$("search-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const query = $("search-query").value.trim();
+  if (!query) return;
+  try {
+    const results = await request(`/api/projects/${projectId}/search?query=${encodeURIComponent(query)}&limit=5`);
+    $("search-results").replaceChildren(...results.map((result) => {
+      const item = document.createElement("div");
+      item.className = "claim";
+      const location = (result.page_number ? ` · page ${result.page_number}` : "")
+        + (result.section ? ` · § ${escapeHtml(result.section)}` : "");
+      const snippet = result.content.length > 280 ? `${result.content.slice(0, 280)}…` : result.content;
+      item.innerHTML = `<small>${escapeHtml(result.filename)}${location} · ${Math.round(result.score * 100)}% match</small>
+        <p>${escapeHtml(snippet)}</p>
+        <div class="claim-links"><button type="button" class="link-button view-context"
+          data-document-id="${escapeHtml(result.document_id)}" data-start="${result.start_offset}"
+          data-end="${result.end_offset}" data-label="${escapeHtml(result.filename)}${location}">View in context</button></div>`;
+      return item;
+    }));
+    if (!results.length) $("search-results").innerHTML = '<p class="empty">No matching passages.</p>';
+  } catch (error) { showMessage(error.message); }
+});
+
 function renderExportLinks() {
   const base = `${apiBase}/api/projects/${projectId}/report`;
   const links = [

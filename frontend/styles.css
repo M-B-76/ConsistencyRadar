@@ -114,6 +114,8 @@ textarea { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; c
 .run-history summary { cursor: pointer; }
 .run-history ol { margin: 8px 0 0; padding-left: 20px; }
 .run-history li { margin-bottom: 4px; }
+.search-form { border-top: 1px solid #30363d; margin-top: 18px; padding-top: 18px; }
+.search-results { display: grid; gap: 8px; margin-top: 12px; }
 .group-findings { border-top: 1px solid #30363d; margin-top: 14px; padding-top: 14px; }
 .filters select { display: block; margin-top: 6px; min-width: 150px; }
 .filters .muted { font-size: 0.82rem; padding-bottom: 8px; }
