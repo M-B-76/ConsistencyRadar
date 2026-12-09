@@ -53,3 +53,31 @@ def test_detector_errors_are_recorded_not_raised() -> None:
 
     assert report["errors"] == 1
     assert report["cases"][0]["detected"] is False
+
+
+def test_long_document_dataset_and_scoring() -> None:
+    import importlib.util
+    from types import SimpleNamespace
+
+    path = ROOT / "evaluation" / "scripts" / "run_long_eval.py"
+    spec = importlib.util.spec_from_file_location("run_long_eval", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    cases = json.loads((ROOT / "evaluation" / "datasets" / "long_documents.json").read_text("utf-8"))
+    assert len({case["id"] for case in cases}) == len(cases)
+    case = {"id": "x", "conflicts": [["alpha", "beta"]], "acceptable": [["alpha", "gamma"]],
+            "unsupported": ["fast"], "supported": ["secure"]}
+    finding = lambda a, b: SimpleNamespace(claim_a=SimpleNamespace(text=a), claim_b=SimpleNamespace(text=b),
+                                           severity="HIGH", confidence=0.9, detector="d", explanation="e")
+    check = lambda text, verdict: SimpleNamespace(claim=SimpleNamespace(text=text), verdict=verdict, confidence=0.8)
+
+    result = module.score_case(
+        case,
+        [finding("beta here", "alpha there"), finding("alpha", "gamma"), finding("delta", "epsilon")],
+        [check("it is fast", "unsupported"), check("it is secure", "unsupported")],
+    )
+
+    assert (result["hits"], result["acceptable"], result["false_alarms"]) == (1, 1, 1)
+    assert result["conflicts_found"] == 1
+    assert (result["unsupported_found"], len(result["unsupported_false_alarms"])) == (1, 1)

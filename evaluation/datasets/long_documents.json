@@ -1,0 +1,105 @@
+[
+  {
+    "id": "security-policy-vs-engineering-wiki",
+    "source": "synthetic",
+    "documents": {
+      "security-policy.md": "# Information Security Policy\n\n## Authentication\n\nAll administrator accounts must use multi-factor authentication. Passwords must be at least 14 characters long. User sessions must expire after 15 minutes of inactivity.\n\n## Data protection\n\nCustomer data at rest must be encrypted with AES-256. Production database backups are retained for 35 days.\n\n## Limits\n\nThe production API rate limit is 100 requests per minute per client.\n",
+      "engineering-wiki.md": "# Platform Engineering Wiki\n\n## Access\n\nAdministrators sign in to the console with a username and password only. Developers use single sign-on for all internal tools. The minimum password length enforced by the identity service is 10 characters.\n\n## Storage\n\nAll customer data at rest is encrypted with AES-256 using keys stored in the cloud key management service. Database backups are kept for 35 days and then deleted automatically.\n\n## Limits\n\nThe staging API rate limit is 1000 requests per minute per client so that load tests can run. Idle sessions are logged out after 60 minutes.\n\n## Performance\n\nThe platform handles 20,000 requests per second at peak.\n"
+    },
+    "conflicts": [
+      [
+        "must use multi-factor authentication",
+        "username and password only"
+      ],
+      [
+        "at least 14 characters",
+        "minimum password length enforced"
+      ],
+      [
+        "expire after 15 minutes",
+        "logged out after 60 minutes"
+      ]
+    ],
+    "acceptable": [
+      [
+        "must use multi-factor authentication",
+        "Developers use single sign-on"
+      ]
+    ],
+    "unsupported": [
+      "handles 20,000 requests per second"
+    ],
+    "supported": []
+  },
+  {
+    "id": "datasheet-vs-load-test",
+    "source": "synthetic",
+    "documents": {
+      "product-datasheet.md": "Acme Sync is a file synchronization service for enterprises. Acme Sync supports 50,000 concurrent users on a single cluster. Files are encrypted in transit with TLS 1.3 and at rest with AES-256. The service is available 99.99% of the time, measured monthly. Deleted files can be restored for 90 days. Acme Sync is ISO 27001 certified.\n",
+      "load-test-report.md": "This report summarises the load tests run in March on a single production-sized cluster. Response times stayed below 200 ms up to 8,000 concurrent users. Above 8,000 concurrent users, error rates exceeded 5% and the test was stopped. Transport encryption was verified as TLS 1.3 on all endpoints. During the three-month observation window, measured availability was 99.95%.\n",
+      "retention-faq.md": "Deleted files are kept in the recycle bin for 30 days before permanent deletion. Administrators can restore a deleted file from the recycle bin at any time during that period.\n"
+    },
+    "conflicts": [
+      [
+        "supports 50,000 concurrent users",
+        "Above 8,000 concurrent users"
+      ],
+      [
+        "available 99.99% of the time",
+        "measured availability was 99.95%"
+      ],
+      [
+        "restored for 90 days",
+        "recycle bin for 30 days"
+      ]
+    ],
+    "acceptable": [
+      [
+        "supports 50,000 concurrent users",
+        "up to 8,000 concurrent users"
+      ],
+      [
+        "restored for 90 days",
+        "restore a deleted file from the recycle bin"
+      ]
+    ],
+    "unsupported": [
+      "ISO 27001 certified",
+      "supports 50,000 concurrent users",
+      "available 99.99% of the time"
+    ],
+    "supported": [
+      "encrypted in transit with TLS 1.3"
+    ]
+  },
+  {
+    "id": "travel-policy-vs-expense-faq",
+    "source": "synthetic",
+    "documents": {
+      "travel-policy.md": "# Travel Policy\n\nEmployees must book flights through the company travel portal. Economy class is required for flights shorter than six hours. Business class may be booked for flights of six hours or longer. The hotel limit is 180 euros per night in all cities. Trips abroad require approval from a director before booking. Expense reports must be submitted within 30 days of returning.\n",
+      "expense-faq.md": "# Expense FAQ\n\nCan I book my own flight? Yes, but flights must still be booked through the travel portal so they appear in reports. Which class can I fly? Economy, unless the flight takes six hours or longer, in which case business class is allowed. How much can I spend on hotels? Up to 180 euros per night, or 250 euros per night in London, Paris, and New York. Who approves trips abroad? Your line manager approves all trips. When are expense reports due? Within 60 days of the end of the trip.\n"
+    },
+    "conflicts": [
+      [
+        "180 euros per night in all cities",
+        "250 euros per night in London"
+      ],
+      [
+        "approval from a director",
+        "line manager approves all trips"
+      ],
+      [
+        "within 30 days of returning",
+        "Within 60 days of the end of the trip"
+      ]
+    ],
+    "acceptable": [
+      [
+        "Employees must book flights through the company travel portal",
+        "Yes, but flights must still be booked"
+      ]
+    ],
+    "unsupported": [],
+    "supported": []
+  }
+]
