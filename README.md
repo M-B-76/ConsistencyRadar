@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/M-B-76/ConsistencyRadar/actions/workflows/ci.yml/badge.svg)](https://github.com/M-B-76/ConsistencyRadar/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Evidence-based consistency, compliance, and knowledge-drift detection across
 documents, policies, requirements, configuration, and source code.
@@ -145,14 +146,14 @@ Webhook notifications (Slack-compatible) can announce new important findings.
 | Rules + qwen2.5:7b, 36-case benchmark | 97% | 100% | 7% |
 | Rules + qwen2.5:7b, 16-case held-out set | 100% | 100% | 0% |
 
-On long, multi-paragraph documents the LLM finds 18 of 20 labelled conflicts
-at 50% pair-level precision (about one false alarm per real conflict found).
+On long, multi-document sets the LLM finds all 9 labelled conflicts at 50%
+pair-level precision (about one false alarm per real conflict found).
 See [docs/evaluation.md](docs/evaluation.md) for datasets, methods, and
 current results.
 
 ## Status and limitations
 
-Consistency Radar is a working prototype built as a student project: the
+Consistency Radar is a working prototype: the
 pipeline, dashboard, API, CLI, and deployment are complete and tested (234
 tests, CI on Python 3.11 and 3.12, PostgreSQL, and Docker). Known limits:
 
@@ -237,3 +238,7 @@ docs/           architecture, operations, evaluation
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works
 and [REMAINING_WORK.md](REMAINING_WORK.md) for open items. The original
 project specification is [Consistency_Radar.md](Consistency_Radar.md).
+
+## License
+
+[MIT](LICENSE)

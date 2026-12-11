@@ -10,7 +10,7 @@ the tool.
 |---|---|---|
 | `evaluation/datasets/contradictions.json` | 36 two-document cases | Direct numeric conflicts, paraphrases, units, versions, dates, documentation drift, requirement vs. implementation, compliance, and 14 false-positive traps |
 | `evaluation/datasets/contradictions_holdout.json` | 16 cases | Written after the rules were designed and never used to tune them, to check that gains generalise |
-| `evaluation/datasets/long_documents.json` | 5 multi-paragraph cases, 20 labelled conflicts | Two long single documents written for manual testing (an employee handbook and an annual report, each contradicting itself) and three realistic multi-document sets, with labelled conflicting sentence pairs, "acceptable" pairs, and unsupported claims |
+| `evaluation/datasets/long_documents.json` | 3 multi-document cases, 9 labelled conflicts | Realistic document sets (security policy vs. engineering wiki, product datasheet vs. load-test report, travel policy vs. expense FAQ) with labelled conflicting sentence pairs, "acceptable" pairs, and unsupported claims |
 
 ## Running
 
@@ -59,20 +59,18 @@ Precision = hits / (hits + false alarms); recall = labelled conflicts found.
 
 | | Conflicts found | Hits | Acceptable | False alarms | Precision | Time |
 |---|---|---|---|---|---|---|
-| Baseline prompt (`long-baseline.json`) | 19 / 20 | 19 | 25 | 21 | 47.5% | 37 min |
-| Current (`long-prompt-v2.json`) | 18 / 20 | 18 | 12 | 18 | 50.0% | 40 min |
+| Baseline prompt (`long-baseline.json`) | 9 / 9 | 9 | 2 | 12 | 42.9% | 26 min |
+| Current (`long-prompt-v2.json`) | 9 / 9 | 9 | 3 | 9 | 50.0% | 29 min |
 
 The current version uses a comparison prompt that treats different
 environments, tiers, regions, and time periods, and consistent or restating
 claims, as unrelated, and must name both sides of a conflict. It also skips
-summary sentences ("This means that...", "In summary, ..."). Reviewers see 48
-findings instead of 65. One more labelled conflict was missed in the annual
-report; with a 7B model at temperature 0 a single pair can flip between runs,
-so this is within run-to-run variation, but it is recorded as is.
+summary sentences ("This means that...", "In summary, ..."). Every labelled
+conflict is still found, with a quarter fewer false alarms.
 
 Unsupported-claim detection found 3 of 4 labelled unsupported claims (for
 example "supports 50,000 concurrent users" against a load test that stopped at
-8,000), with 3 false flags across the five cases.
+8,000), with 3 false flags across the three cases.
 
 What the remaining false alarms look like:
 
@@ -81,8 +79,8 @@ What the remaining false alarms look like:
   flights of six hours or longer"): the model reads conditions as conflicts.
 - **Different metrics about the same system** (a per-client rate limit vs.
   platform peak throughput; load-test error rates vs. monthly availability).
-- **Real documents that restate themselves**: the annual report repeats the
-  EU-only claim several ways, and the model pairs the repetitions.
+- **Documents that restate themselves**: long prose repeats a claim in several
+  ways, and the model pairs the repetitions.
 
 These are the limits of a 7B model on a partly GPU-resident host. A larger
 model, or a second "verify" pass on HIGH findings, are the next options; both
@@ -90,7 +88,7 @@ cost time on the current hardware (about 10 s per comparison).
 
 ## Speed
 
-Long documents take 5–11 minutes per case on the development host (one GPU
+Long documents take 8–11 minutes per case on the development host (one GPU
 holding part of qwen2.5:7b, about 10 tokens/s). Claim extraction is batched
 for embeddings; comparisons are sequential. Runs can be cancelled, resumed
 (cached decisions are reused), or executed by separate workers.

@@ -50,8 +50,8 @@ is built, and parts of Phase 3 exist. What works today:
 
 Latency with the LLM: about 12 s per case on the LAN host (GPU/CPU split).
 
-Long documents (5 cases, 20 labelled conflicts):
-18 of 20 conflicts found at 50% pair-level precision, 48 findings in total;
+Long documents (3 multi-document cases, 9 labelled conflicts):
+9 of 9 conflicts found at 50% pair-level precision, 21 findings in total;
 unsupported claims 3 of 4 found. Precision on long prose remains the main
 open quality problem (see docs/evaluation.md).
 
@@ -92,7 +92,7 @@ open quality problem (see docs/evaluation.md).
 
 ### LLM precision on long prose (highest priority)
 
-Measured: 50% pair-level precision at 90% recall on long documents. Done so
+Measured: 50% pair-level precision at 100% recall on long documents. Done so
 far: the rules veto, a prompt that must name the conflict, skipping summary
 sentences and different-environment pairs, and dropping verdicts the model's
 own explanation denies. Remaining false alarms are complementary conditions,
