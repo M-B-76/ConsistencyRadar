@@ -72,14 +72,14 @@ open quality problem (see docs/evaluation.md).
 | 11 | Source-code and configuration ingestion | Mostly done (no Git history) |
 | 12 | Documentation-versus-code analysis | Partly done (via code facts and the LLM) |
 | 13 | Alembic migrations | Done |
-| 14 | PostgreSQL | Partly done (DDL checked, never run on a server) |
+| 14 | PostgreSQL | Done (full test suite passes against PostgreSQL 16 in CI) |
 | 15 | Dedicated vector store | Not started |
 | 16 | Durable worker system | Done (database-backed queue, workers, retries, cancellation) |
 | 17 | Analysis history | Done |
 | 18 | Authentication and authorization | Done (accounts and project roles; no SSO) |
 | 19 | Sensitive-document protection | Mostly done |
 | 20 | Ollama host security | Done (firewall guide, proxy key `OLLAMA_API_KEY`) |
-| 21 | Deployment | Done (Docker build not yet run) |
+| 21 | Deployment | Done (image built, started, and health-checked in CI) |
 | 22 | CI/CD | Done |
 | 23 | Monitoring | Done (logs, health checks, Prometheus metrics; alert rules not included) |
 | 24 | Continuous monitoring | Mostly done (`sync --watch`, CI check, pre-commit hook) |
@@ -140,8 +140,9 @@ Spring, Go). Dependency manifests are done.
 
 ### 14. PostgreSQL
 
-Run the test suite against a PostgreSQL server (e.g. a CI service container)
-and check timezone handling (aware datetimes, `TIMESTAMP WITHOUT TIME ZONE`).
+Done: CI runs the full test suite against a PostgreSQL 16 service container.
+Not yet exercised: a long-running production database (backups, connection
+pooling settings).
 
 ### 15. Vector store
 
@@ -162,7 +163,8 @@ Done with a database-backed queue (`RUN_EXECUTION=worker`). A message broker
 
 ### 21. Deployment
 
-Run `docker compose up --build` once and add the image build to CI.
+Done: CI builds the Docker image, starts it, and checks `/health` and the
+dashboard. Publishing the image to a registry is not set up.
 
 ### 23. Monitoring
 
@@ -181,8 +183,7 @@ Webhook notifications exist (Slack-compatible). Email delivery is not built.
 
 ## Recommended next milestone
 
-1. Push, and check the PostgreSQL and Docker CI jobs (they have not run yet).
-2. Try a verify pass on LLM findings with the long-document evaluation
+1. Try a verify pass on LLM findings with the long-document evaluation
    (`python evaluation/scripts/run_long_eval.py`, about 40 minutes).
-3. Optional depth: Git history for code, single sign-on, encryption at rest,
+2. Optional depth: Git history for code, single sign-on, encryption at rest,
    a vector store for very large projects.
