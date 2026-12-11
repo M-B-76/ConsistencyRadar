@@ -50,7 +50,7 @@ is built, and parts of Phase 3 exist. What works today:
 
 Latency with the LLM: about 12 s per case on the LAN host (GPU/CPU split).
 
-Long documents (5 cases, 2 of them real documents, 20 labelled conflicts):
+Long documents (5 cases, 20 labelled conflicts):
 18 of 20 conflicts found at 50% pair-level precision, 48 findings in total;
 unsupported claims 3 of 4 found. Precision on long prose remains the main
 open quality problem (see docs/evaluation.md).
@@ -111,7 +111,7 @@ different metrics about one system, and restated sentences. Options:
 ### 3. Evaluation
 
 Done: short and held-out sets with CI gates, long-document pair-level
-evaluation with real documents. Possible additions: claim extraction accuracy
+evaluation on long documents. Possible additions: claim extraction accuracy
 against labelled claims, and candidate retrieval recall.
 
 ### 4–5. Claims and normalization

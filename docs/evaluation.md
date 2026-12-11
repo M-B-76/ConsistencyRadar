@@ -10,7 +10,7 @@ the tool.
 |---|---|---|
 | `evaluation/datasets/contradictions.json` | 36 two-document cases | Direct numeric conflicts, paraphrases, units, versions, dates, documentation drift, requirement vs. implementation, compliance, and 14 false-positive traps |
 | `evaluation/datasets/contradictions_holdout.json` | 16 cases | Written after the rules were designed and never used to tune them, to check that gains generalise |
-| `evaluation/datasets/long_documents.json` | 5 multi-paragraph cases, 20 labelled conflicts | Two real documents (an employee handbook and an annual report) and three realistic multi-document sets, with labelled conflicting sentence pairs, "acceptable" pairs, and unsupported claims |
+| `evaluation/datasets/long_documents.json` | 5 multi-paragraph cases, 20 labelled conflicts | Two long single documents written for manual testing (an employee handbook and an annual report, each contradicting itself) and three realistic multi-document sets, with labelled conflicting sentence pairs, "acceptable" pairs, and unsupported claims |
 
 ## Running
 

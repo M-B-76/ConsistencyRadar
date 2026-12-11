@@ -1,5 +1,8 @@
 # Consistency Radar
 
+[![CI](https://github.com/M-B-76/ConsistencyRadar/actions/workflows/ci.yml/badge.svg)](https://github.com/M-B-76/ConsistencyRadar/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+
 Evidence-based consistency, compliance, and knowledge-drift detection across
 documents, policies, requirements, configuration, and source code.
 
@@ -36,6 +39,39 @@ export EMBEDDING_PROVIDER=ollama
 
 and choose "Qwen via Ollama" in the dashboard. Without an LLM, the rule-based
 engine runs entirely offline.
+
+Try it without the dashboard:
+
+```bash
+mkdir demo
+echo "User data is retained for 30 days." > demo/privacy.md
+echo "User data is retained for 90 days." > demo/retention.md
+echo "Passwords must be at least 12 characters." > demo/rules.txt
+echo "PASSWORD_MIN_LENGTH = 8" > demo/settings.py
+consistency-radar check demo/privacy.md demo/retention.md demo/settings.py --rules demo/rules.txt
+```
+
+```text
+2 finding(s) at or above HIGH.
+Checked 3 file(s): 2 issue(s), 2 finding(s).
+
+[HIGH] User data is retained for …
+  '30 days', 1 claim(s):
+    - privacy.md: User data is retained for 30 days.
+  '90 days', 1 claim(s):
+    - retention.md: User data is retained for 90 days.
+  -> Sources disagree without a clear majority. Select an authoritative source and align the others.
+
+[HIGH] Passwords must be at least …
+  at least '12 characters' (rule), 1 claim(s):
+    - compliance-rules.txt: Passwords must be at least 12 characters.
+  at least '8', 1 claim(s):
+    - settings.py: PASSWORD_MIN_LENGTH = 8
+  -> Bring the non-compliant sources into line with the rule, or record an approved compliance exception.
+```
+
+"60 minutes" and "1 hour", or "30 days" and "at most 90 days", are not
+reported: values are compared after unit conversion and against their bounds.
 
 ## What it checks
 
@@ -92,7 +128,7 @@ consistency-radar create-user admin --admin
 As a [pre-commit](https://pre-commit.com) hook in another repository:
 
 ```yaml
-- repo: https://github.com/<owner>/ConsistencyRadar
+- repo: https://github.com/M-B-76/ConsistencyRadar
   rev: main
   hooks:
     - id: consistency-radar
@@ -109,10 +145,28 @@ Webhook notifications (Slack-compatible) can announce new important findings.
 | Rules + qwen2.5:7b, 36-case benchmark | 97% | 100% | 7% |
 | Rules + qwen2.5:7b, 16-case held-out set | 100% | 100% | 0% |
 
-On long, real documents the LLM finds 18 of 20 labelled conflicts at 50%
-pair-level precision (about one false alarm per real conflict found). See
-[docs/evaluation.md](docs/evaluation.md) for datasets, methods, and current
-results.
+On long, multi-paragraph documents the LLM finds 18 of 20 labelled conflicts
+at 50% pair-level precision (about one false alarm per real conflict found).
+See [docs/evaluation.md](docs/evaluation.md) for datasets, methods, and
+current results.
+
+## Status and limitations
+
+Consistency Radar is a working prototype built as a student project: the
+pipeline, dashboard, API, CLI, and deployment are complete and tested (234
+tests, CI on Python 3.11 and 3.12, PostgreSQL, and Docker). Known limits:
+
+- **LLM false alarms on long prose.** With a 7B local model, about half of the
+  LLM findings on long documents are not real conflicts; review them as
+  leads. Rule-based findings have had no false positives on the benchmarks.
+- **Speed.** About 10 s per LLM comparison on a modest GPU; a long document
+  takes several minutes. The rule-based check takes seconds.
+- **No OCR** for scanned PDFs; code analysis covers Python and
+  JavaScript/TypeScript constants, routes, and models, not program logic.
+- **Single-node.** Embeddings are searched in-process; very large projects
+  (tens of thousands of claims) would need a vector store.
+
+See [REMAINING_WORK.md](REMAINING_WORK.md) for the roadmap.
 
 ## Configuration
 
@@ -181,4 +235,5 @@ docs/           architecture, operations, evaluation
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the pipeline works
-and [REMAINING_WORK.md](REMAINING_WORK.md) for open items.
+and [REMAINING_WORK.md](REMAINING_WORK.md) for open items. The original
+project specification is [Consistency_Radar.md](Consistency_Radar.md).
